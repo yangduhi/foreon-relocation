@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   formatCompactEok,
   formatKoreanManwon,
+  formatSpouseName,
   getAgencyLabel,
   getOccupancyLabel,
   getSyncStatusLabel,
@@ -38,4 +39,12 @@ test('sanitizeExternalUrl blocks dangerous schemes', () => {
   assert.equal(sanitizeExternalUrl('https://www.law.go.kr/'), 'https://www.law.go.kr/');
   assert.equal(sanitizeExternalUrl('javascript:alert(1)'), null);
   assert.equal(sanitizeExternalUrl('data:text/html,<script>'), null);
+});
+
+test('formatSpouseName normalizes legacy spouse codes and labels', () => {
+  assert.equal(formatSpouseName('배우자 A'), '양두희');
+  assert.equal(formatSpouseName('배우자B'), '최수인');
+  assert.equal(formatSpouseName('SPOUSE_A 수정'), '양두희 수정');
+  assert.equal(formatSpouseName('', 'SPOUSE_B'), '최수인');
+  assert.equal(formatSpouseName('양두희'), '양두희');
 });

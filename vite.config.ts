@@ -22,10 +22,9 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: '고덕·포레온 갈아타기 상황판',
-          short_name: '고덕포레온',
-          description:
-            '고덕센트럴아이파크(74) 매도 후 올림픽파크포레온(59㎡·84㎡) 실거주 갈아타기 현황을 파악하는 부부 전용 모바일 상황판',
+          name: 'FOREON',
+          short_name: 'FOREON',
+          description: '올림픽파크 포레온 실거주 입주 분석',
           lang: 'ko',
           dir: 'ltr',
           display: 'standalone',

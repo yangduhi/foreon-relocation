@@ -10,7 +10,7 @@ import type {
   RuleConfig,
 } from '../types/domain';
 import { WORKER_BASE_URL, IS_DEV_SANDBOX_ALLOWED } from '../config/env';
-import { nowKstIso } from '../utils/format';
+import { formatSpouseName, nowKstIso } from '../utils/format';
 
 export class ApiHttpError extends Error {
   status: number;
@@ -315,16 +315,59 @@ async function apiFetch<T>(
   return (await res.json()) as T;
 }
 
-export function fetchBootstrap(idToken: string): Promise<BootstrapResponse> {
-  return apiFetch<BootstrapResponse>('/api/app/bootstrap', idToken, { method: 'GET' });
+function normalizeAppStateNames(appState: AppStateRecord): AppStateRecord {
+  return {
+    ...appState,
+    updatedByLabel: formatSpouseName(appState.updatedByLabel),
+    assetProfile: {
+      ...appState.assetProfile,
+      updatedByLabel: formatSpouseName(appState.assetProfile.updatedByLabel),
+    },
+  };
 }
 
-export function putAppState(
+function normalizeBootstrapNames(data: BootstrapResponse): BootstrapResponse {
+  return {
+    ...data,
+    currentUser: {
+      ...data.currentUser,
+      displayLabel: formatSpouseName(
+        data.currentUser.displayLabel,
+        data.currentUser.spouseCode
+      ),
+    },
+    appState: normalizeAppStateNames(data.appState),
+    ruleConfig: {
+      ...data.ruleConfig,
+      updatedByLabel: formatSpouseName(data.ruleConfig.updatedByLabel),
+    },
+    ruleHistory: data.ruleHistory.map((r) => ({
+      ...r,
+      updatedByLabel: formatSpouseName(r.updatedByLabel),
+    })),
+    checklist: data.checklist.map((item) => ({
+      ...item,
+      updatedByLabel: formatSpouseName(item.updatedByLabel),
+    })),
+    activityLog: data.activityLog.map((log) => ({
+      ...log,
+      actorLabel: formatSpouseName(log.actorLabel),
+      summary: formatSpouseName(log.summary),
+    })),
+  };
+}
+
+export async function fetchBootstrap(idToken: string): Promise<BootstrapResponse> {
+  const data = await apiFetch<BootstrapResponse>('/api/app/bootstrap', idToken, { method: 'GET' });
+  return normalizeBootstrapNames(data);
+}
+
+export async function putAppState(
   idToken: string,
   expectedRevision: number,
   patch: Partial<AppStatePayload>
 ): Promise<{ revision: number; updatedAt: string; appState: AppStateRecord }> {
-  return apiFetch<{ revision: number; updatedAt: string; appState: AppStateRecord }>(
+  const res = await apiFetch<{ revision: number; updatedAt: string; appState: AppStateRecord }>(
     '/api/app/state',
     idToken,
     {
@@ -332,6 +375,10 @@ export function putAppState(
       body: JSON.stringify({ expectedRevision, patch }),
     }
   );
+  return {
+    ...res,
+    appState: normalizeAppStateNames(res.appState),
+  };
 }
 
 export function postCheckBriefing(idToken: string): Promise<{ lastCheckedAtKst: string }> {

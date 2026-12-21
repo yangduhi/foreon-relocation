@@ -5,6 +5,7 @@ import { LoginGate } from './components/LoginGate';
 import { PolicyRadarSheet } from './components/PolicyRadarSheet';
 import { ReauthSheet } from './components/ReauthSheet';
 import { SettingsSheet } from './components/SettingsSheet';
+import { LaunchCurtain } from './components/shared/LaunchCurtain';
 import { OfflineIndicator } from './components/shared/OfflineIndicator';
 import { Tab1Briefing } from './components/Tab1Briefing';
 import { Tab2Listings } from './components/Tab2Listings';
@@ -26,6 +27,12 @@ import {
   putAppState,
   putChecklistItem,
 } from './services/apiClient';
+import {
+  clearRememberedSession,
+  isAutoLoginEnabled,
+  loadValidRememberedSession,
+  saveRememberedSession,
+} from './services/authSession';
 import { disableGoogleAutoSelect } from './services/googleAuth';
 import {
   refreshOfflineCacheSnapshot,
@@ -44,6 +51,7 @@ import type {
 } from './types/domain';
 import { computeGodeok74SummaryPrices } from './utils/baselinePrices';
 import { nowKstIso } from './utils/format';
+import { tryAutoOpenExternalBrowser } from './utils/inAppBrowser';
 
 type SessionMode = 'UNAUTH' | 'AUTHENTICATED' | 'OFFLINE_UNLOCKED' | 'DEV_SANDBOX';
 
@@ -103,6 +111,8 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [authErrorMessage, setAuthErrorMessage] = useState<string | null>(null);
   const [showReauthSheet, setShowReauthSheet] = useState(false);
+  const [autoLoginEnabled, setAutoLoginEnabled] = useState<boolean>(() => isAutoLoginEnabled());
+  const autoLoginAttemptedRef = useRef(false);
 
   const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
   const [activeTab, setActiveTab] = useState<AppTabId>('briefing');
@@ -131,10 +141,14 @@ export default function App() {
     return () => window.clearTimeout(id);
   }, [toastMessage]);
 
-  // Permanent wipe on 403, explicit logout, or 3-strike PIN failure
-  const wipeAllLocalData = useCallback((noticeMessage?: string) => {
+  // Permanent wipe on 403, explicit 로그인 해제, or 3-strike PIN failure
+  const wipeAllLocalData = useCallback((noticeMessage?: string, disableAutoLogin = true) => {
     idTokenRef.current = null;
     pendingRetryRef.current = null;
+    clearRememberedSession(disableAutoLogin);
+    if (disableAutoLogin) {
+      setAutoLoginEnabled(false);
+    }
     wipeAllOfflineCache();
     disableGoogleAutoSelect();
     setBootstrap(null);
@@ -257,14 +271,17 @@ export default function App() {
       try {
         const data = await fetchBootstrap(idToken);
         if (authRequestSeqRef.current !== seq) return;
+        saveRememberedSession(idToken);
+        setAutoLoginEnabled(true);
         syncBootstrapIntoState(data, true);
         transitionToSession('AUTHENTICATED');
       } catch (err) {
         if (authRequestSeqRef.current !== seq) return;
         if (err instanceof ApiHttpError && err.status === 403) {
-          wipeAllLocalData('허용되지 않은 Google 계정입니다. 보안을 위해 로컬 데이터를 모두 파기했습니다.');
+          wipeAllLocalData('허용되지 않은 Google 계정입니다. 보안을 위해 로컬 데이터를 모두 파기했습니다.', true);
         } else if (err instanceof ApiHttpError && err.status === 401) {
           idTokenRef.current = null;
+          clearRememberedSession(false);
           setAuthErrorMessage('로그인 세션이 만료되었습니다. Google로 다시 로그인해 주세요.');
         } else {
           setAuthErrorMessage(
@@ -281,6 +298,21 @@ export default function App() {
     },
     [syncBootstrapIntoState, transitionToSession, wipeAllLocalData]
   );
+
+  // Auto-open shared links in external Chrome/browser when opened from in-app browsers
+  useEffect(() => {
+    tryAutoOpenExternalBrowser();
+  }, []);
+
+  // Restore saved Google session automatically on launch when user has not signed out
+  useEffect(() => {
+    if (autoLoginAttemptedRef.current || sessionMode !== 'UNAUTH') return;
+    autoLoginAttemptedRef.current = true;
+    const savedToken = loadValidRememberedSession();
+    if (savedToken) {
+      void handleGoogleCredential(savedToken);
+    }
+  }, [handleGoogleCredential, sessionMode]);
 
   const handleUnlockWithPin = useCallback(
     async (pin: string) => {
@@ -317,6 +349,8 @@ export default function App() {
   const handleReauthenticated = useCallback(
     async (newToken: string) => {
       idTokenRef.current = newToken;
+      saveRememberedSession(newToken);
+      setAutoLoginEnabled(true);
       setShowReauthSheet(false);
       showToast('세션이 갱신되었습니다.');
       const retry = pendingRetryRef.current;
@@ -805,26 +839,26 @@ export default function App() {
     [appendSandboxLog, bootstrap, runAuthedAction, sessionMode, showToast, syncBootstrapIntoState]
   );
 
-  // Unauthenticated gate — zero asset/listing DOM mounted!
-  if (sessionMode === 'UNAUTH') {
-    return (
-      <LoginGate
-        onGoogleCredential={handleGoogleCredential}
-        onCancelAuth={handleCancelAuth}
-        onUnlockWithPin={handleUnlockWithPin}
-        onEnterDevSandbox={IS_DEV_SANDBOX_ALLOWED ? handleEnterDevSandbox : undefined}
-        authErrorMessage={authErrorMessage}
-        authLoading={authLoading}
-        isExiting={loginExiting}
-      />
-    );
-  }
-
   const isOfflineReadOnly = sessionMode === 'OFFLINE_UNLOCKED';
   const isDevSandbox = IS_DEV_SANDBOX_ALLOWED && sessionMode === 'DEV_SANDBOX';
 
   return (
-    <div className="min-h-[100dvh]" style={{ background: 'var(--apple-bg-grouped)' }}>
+    <>
+      <LaunchCurtain />
+
+      {sessionMode === 'UNAUTH' ? (
+        <LoginGate
+          onGoogleCredential={handleGoogleCredential}
+          onCancelAuth={handleCancelAuth}
+          onUnlockWithPin={handleUnlockWithPin}
+          onEnterDevSandbox={IS_DEV_SANDBOX_ALLOWED ? handleEnterDevSandbox : undefined}
+          authErrorMessage={authErrorMessage}
+          authLoading={authLoading}
+          isExiting={loginExiting}
+          autoLoginEnabled={autoLoginEnabled}
+        />
+      ) : (
+        <div className="min-h-[100dvh]" style={{ background: 'var(--apple-bg-grouped)' }}>
       <HeaderBar
         userLabel={bootstrap?.currentUser.displayLabel ?? '사용자'}
         revision={bootstrap?.appState.revision ?? 1}
@@ -1002,10 +1036,11 @@ export default function App() {
           activityLog={bootstrap.activityLog}
           isOfflineReadOnly={isOfflineReadOnly}
           isDevSandbox={isDevSandbox}
+          autoLoginEnabled={autoLoginEnabled}
           onDownloadBackup={handleDownloadBackup}
           onRestoreBackup={handleRestoreBackup}
           onLogoutAndWipe={() =>
-            wipeAllLocalData('로그아웃되었습니다. 이 기기의 로컬 캐시와 세션 정보를 모두 파기했습니다.')
+            wipeAllLocalData('로그인이 해제되었습니다. 다음 방문 시 Google 로그인을 다시 진행해 주세요.', true)
           }
           onCacheStateChanged={(msg) => showToast(msg)}
         />
@@ -1047,6 +1082,8 @@ export default function App() {
           </div>
         )}
       </div>
-    </div>
+        </div>
+      )}
+    </>
   );
 }

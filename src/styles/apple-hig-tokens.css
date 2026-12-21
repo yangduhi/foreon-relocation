@@ -589,7 +589,7 @@ html:has(.foreon-login-root) {
   gap: 12px;
   padding-left: 24px;
   padding-right: 24px;
-  padding-bottom: max(2.25rem, calc(env(safe-area-inset-bottom) + 1.25rem));
+  padding-bottom: max(4.25rem, calc(env(safe-area-inset-bottom) + 3rem));
   animation: foreon-cta-enter 550ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
   will-change: opacity, transform;
 }
@@ -843,3 +843,161 @@ html:has(.foreon-login-root) {
   }
 }
 
+/* ============================================================
+ * PWA Launch Curtain — seamless bridge from OS splash screen
+ * into the aerial night login screen or authenticated dashboard
+ * ============================================================ */
+.foreon-launch-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #0a1224 0%, #070c18 55%, #050912 100%);
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.foreon-launch-curtain.is-leaving {
+  opacity: 0;
+  transform: scale(1.035);
+  pointer-events: none;
+}
+
+.foreon-launch-glow {
+  position: absolute;
+  width: 280px;
+  height: 280px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(120, 160, 235, 0.06) 42%,
+    rgba(0, 0, 0, 0) 72%
+  );
+  animation: foreon-launch-glow-pulse 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  pointer-events: none;
+}
+
+.foreon-launch-center {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.foreon-launch-mark-wrap {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  animation: foreon-launch-mark-enter 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  filter: drop-shadow(0 6px 26px rgba(255, 255, 255, 0.16));
+}
+
+.foreon-launch-mark {
+  display: block;
+  width: 82px;
+  height: auto;
+}
+
+.foreon-launch-sheen {
+  position: absolute;
+  inset: -12% auto -12% -65%;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.42) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  animation: foreon-launch-sheen-sweep 720ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+}
+
+.foreon-launch-word {
+  font-family: "Pretendard Variable", Pretendard, "Avenir Next", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.94);
+  letter-spacing: 0.34em;
+  padding-left: 0.34em;
+  animation: foreon-launch-word-enter 560ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+@keyframes foreon-launch-glow-pulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+}
+
+@keyframes foreon-launch-mark-enter {
+  from {
+    opacity: 0.85;
+    transform: translate3d(0, 6px, 0) scale(1.08);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes foreon-launch-sheen-sweep {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  }
+  100% {
+    transform: translate3d(420%, 0, 0) skewX(-18deg);
+  }
+}
+
+@keyframes foreon-launch-word-enter {
+  from {
+    opacity: 0;
+    letter-spacing: 0.48em;
+    padding-left: 0.48em;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    letter-spacing: 0.34em;
+    padding-left: 0.34em;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .foreon-launch-curtain {
+    transition: opacity 180ms ease-out;
+  }
+  .foreon-launch-curtain.is-leaving {
+    transform: none;
+  }
+  .foreon-launch-glow,
+  .foreon-launch-sheen {
+    display: none !important;
+  }
+  .foreon-launch-mark-wrap,
+  .foreon-launch-word {
+    animation: foreon-reduced-fade 180ms ease-out both !important;
+  }
+}

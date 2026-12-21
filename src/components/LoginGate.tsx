@@ -13,6 +13,10 @@ import {
   hasEncryptedOfflineCache,
 } from '../services/secureOfflineCache';
 import { formatKstShort } from '../utils/format';
+import {
+  buildExternalBrowserUrl,
+  shouldShowExternalBrowserFallback,
+} from '../utils/inAppBrowser';
 import { GoldenTestPanel } from './shared/GoldenTestPanel';
 import { SheetDialog } from './shared/SheetDialog';
 
@@ -24,6 +28,7 @@ interface LoginGateProps {
   authErrorMessage?: string | null;
   authLoading?: boolean;
   isExiting?: boolean;
+  autoLoginEnabled?: boolean;
 }
 
 const LOGIN_BG_SRC = '/assets/aistudio/image_d72d8bf0.png';
@@ -139,6 +144,7 @@ export function LoginGate({
   authErrorMessage,
   authLoading = false,
   isExiting = false,
+  autoLoginEnabled = true,
 }: LoginGateProps) {
   const gisContainerRef = useRef<HTMLDivElement | null>(null);
   const glassBtnRef = useRef<HTMLDivElement | null>(null);
@@ -156,6 +162,8 @@ export function LoginGate({
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
+  const [showInAppFallback] = useState<boolean>(() => shouldShowExternalBrowserFallback());
+  const [copiedUrl, setCopiedUrl] = useState(false);
 
   // Hidden diagnostics trigger: ?diag=1 or 3 consecutive taps on BI logo
   const [diagOpen, setDiagOpen] = useState(() => {
@@ -178,9 +186,10 @@ export function LoginGate({
     return mountGoogleSignInButton(
       gisContainerRef.current,
       onGoogleCredential,
-      () => setGisUnavailable(true)
+      () => setGisUnavailable(true),
+      { autoSelect: autoLoginEnabled, triggerPrompt: autoLoginEnabled }
     );
-  }, [onGoogleCredential]);
+  }, [autoLoginEnabled, onGoogleCredential]);
 
   // Nielsen 3-tier response time + labor illusion stage text during login
   useEffect(() => {
@@ -452,6 +461,38 @@ export function LoginGate({
             PIN으로 잠금 해제
             {savedAtKst ? ` · ${formatKstShort(savedAtKst)}` : ''}
           </button>
+        )}
+
+        {showInAppFallback && !authLoading && (
+          <div className="flex items-center gap-3 pt-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                const target = buildExternalBrowserUrl(window.location.href);
+                if (target) {
+                  window.location.href = target;
+                }
+              }}
+              className="foreon-login-pin-link"
+            >
+              Chrome으로 열기
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(window.location.href);
+                  setCopiedUrl(true);
+                  window.setTimeout(() => setCopiedUrl(false), 2000);
+                } catch {
+                  // ignore if clipboard blocked
+                }
+              }}
+              className="foreon-login-pin-link"
+            >
+              {copiedUrl ? '주소 복사됨' : '주소 복사'}
+            </button>
+          </div>
         )}
       </div>
 

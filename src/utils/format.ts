@@ -203,6 +203,25 @@ export function getBorrowerShortLabel(strategy: BorrowerStrategyType): string {
 }
 
 /**
+ * Worker 응답·이력에 남아 있는 배우자 A/B, SPOUSE_A/B 표기를 실명으로 정규화 (이메일 하드코딩 없음)
+ */
+export function formatSpouseName(
+  raw: string | null | undefined,
+  spouseCode?: 'SPOUSE_A' | 'SPOUSE_B'
+): string {
+  const normalized = (raw ?? '')
+    .replace(/배우자\s*A/g, '양두희')
+    .replace(/배우자\s*B/g, '최수인')
+    .replace(/SPOUSE_A/g, '양두희')
+    .replace(/SPOUSE_B/g, '최수인')
+    .trim();
+  if (normalized) return normalized;
+  if (spouseCode === 'SPOUSE_A') return '양두희';
+  if (spouseCode === 'SPOUSE_B') return '최수인';
+  return '사용자';
+}
+
+/**
  * 외부 URL 프로토콜 검증 (javascript:/data: 차단)
  */
 export function sanitizeExternalUrl(url: string | null | undefined): string | null {

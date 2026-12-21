@@ -18,7 +18,7 @@ import {
   isValidLocalPin,
   wipeAllOfflineCache,
 } from '../services/secureOfflineCache';
-import { formatKstShort } from '../utils/format';
+import { formatKstShort, formatSpouseName } from '../utils/format';
 import { GoldenTestPanel } from './shared/GoldenTestPanel';
 import { PWAInstallButton } from './shared/PWAInstallButton';
 import { SheetDialog } from './shared/SheetDialog';
@@ -30,6 +30,7 @@ interface SettingsSheetProps {
   activityLog: ActivityLogItem[];
   isOfflineReadOnly: boolean;
   isDevSandbox: boolean;
+  autoLoginEnabled?: boolean;
   onDownloadBackup?: () => Promise<void>;
   onRestoreBackup?: (payload: FullDatabaseDump) => Promise<void>;
   onLogoutAndWipe: () => void;
@@ -43,6 +44,7 @@ export function SettingsSheet({
   activityLog,
   isOfflineReadOnly,
   isDevSandbox,
+  autoLoginEnabled = true,
   onDownloadBackup,
   onRestoreBackup,
   onLogoutAndWipe,
@@ -346,6 +348,31 @@ export function SettingsSheet({
 
         {/* Destructive Session Action — spaced away from routine actions */}
         <section className="card overflow-hidden">
+          <div
+            className="flex items-center justify-between gap-3 px-4 py-3.5"
+            style={{ borderBottom: '1px solid var(--apple-separator)' }}
+          >
+            <div className="min-w-0">
+              <span className="block font-medium" style={{ fontSize: 'var(--text-body)' }}>
+                자동 로그인
+              </span>
+              <span
+                className="block"
+                style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}
+              >
+                다음 방문 시 자동 입장
+              </span>
+            </div>
+            <span
+              className="shrink-0 font-semibold"
+              style={{
+                fontSize: 'var(--text-subhead)',
+                color: autoLoginEnabled ? 'var(--apple-green-text)' : 'var(--apple-label-tertiary)',
+              }}
+            >
+              {autoLoginEnabled ? '켜짐' : '꺼짐'}
+            </span>
+          </div>
           <button
             type="button"
             onClick={onLogoutAndWipe}
@@ -354,7 +381,7 @@ export function SettingsSheet({
           >
             <span className="flex items-center gap-2 font-medium" style={{ fontSize: 'var(--text-body)' }}>
               <LogOut size={16} strokeWidth={1.75} aria-hidden="true" />
-              로그아웃 · 로컬 파기
+              로그인 해제 · 로컬 파기
             </span>
             <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
           </button>
@@ -521,14 +548,14 @@ export function SettingsSheet({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-medium" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}>
-                          {log.actorLabel}
+                          {formatSpouseName(log.actorLabel)}
                         </span>
                         <span className="numeric" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
                           {formatKstShort(log.createdAtKst)}
                         </span>
                       </div>
                       <span style={{ fontSize: 'var(--text-subhead)', color: 'var(--apple-label-primary)' }}>
-                        {log.summary}
+                        {formatSpouseName(log.summary)}
                       </span>
                     </li>
                   ))}

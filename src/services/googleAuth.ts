@@ -10,6 +10,7 @@ interface GoogleAccountsId {
     callback: (response: GoogleCredentialResponse) => void;
     auto_select?: boolean;
     cancel_on_tap_outside?: boolean;
+    use_fedcm_for_prompt?: boolean;
   }) => void;
   renderButton: (
     parent: HTMLElement,
@@ -24,6 +25,7 @@ interface GoogleAccountsId {
     }
   ) => void;
   disableAutoSelect?: () => void;
+  prompt?: () => void;
 }
 
 declare global {
@@ -36,6 +38,35 @@ declare global {
   }
 }
 
+export interface MountGoogleButtonOptions {
+  autoSelect?: boolean;
+  triggerPrompt?: boolean;
+}
+
+function canUseFedCmPrompt(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.self !== window.top) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  const doc = document as Document & {
+    permissionsPolicy?: { allowsFeature?: (name: string) => boolean };
+    featurePolicy?: { allowsFeature?: (name: string) => boolean };
+  };
+  const policy = doc.permissionsPolicy ?? doc.featurePolicy;
+  if (policy && typeof policy.allowsFeature === 'function') {
+    try {
+      return policy.allowsFeature('identity-credentials-get');
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function isGisReady(): boolean {
   return Boolean(window.google?.accounts?.id && GOOGLE_CLIENT_ID);
 }
@@ -43,12 +74,16 @@ export function isGisReady(): boolean {
 export function mountGoogleSignInButton(
   container: HTMLElement,
   onCredential: (idToken: string) => void,
-  onUnavailable?: () => void
+  onUnavailable?: () => void,
+  options?: MountGoogleButtonOptions
 ): () => void {
   if (!GOOGLE_CLIENT_ID) {
     onUnavailable?.();
     return () => {};
   }
+
+  const autoSelect = options?.autoSelect ?? false;
+  const allowPrompt = (options?.triggerPrompt ?? false) && canUseFedCmPrompt();
 
   let cancelled = false;
   let attempts = 0;
@@ -64,8 +99,9 @@ export function mountGoogleSignInButton(
             onCredential(res.credential);
           }
         },
-        auto_select: false,
+        auto_select: autoSelect,
         cancel_on_tap_outside: true,
+        use_fedcm_for_prompt: allowPrompt,
       });
       container.replaceChildren();
       const targetWidth = Math.min(320, Math.max(240, container.clientWidth || 280));
@@ -77,6 +113,13 @@ export function mountGoogleSignInButton(
         width: targetWidth,
         locale: 'ko',
       });
+      if (allowPrompt && typeof gisId.prompt === 'function') {
+        try {
+          gisId.prompt();
+        } catch {
+          // ignore if blocked by browser cooldown
+        }
+      }
       return;
     }
     attempts += 1;

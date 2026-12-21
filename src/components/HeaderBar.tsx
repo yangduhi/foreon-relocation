@@ -1,5 +1,6 @@
 import { Settings, WifiOff } from 'lucide-react';
 import { IS_DEV_SANDBOX_ALLOWED } from '../config/env';
+import { formatSpouseName } from '../utils/format';
 
 interface HeaderBarProps {
   userLabel: string;
@@ -51,7 +52,7 @@ export function HeaderBar({
             ) : IS_DEV_SANDBOX_ALLOWED && isDevSandbox ? (
               <span style={{ color: 'var(--apple-blue-text)' }}>샌드박스 · v{revision}</span>
             ) : (
-              `${userLabel} · v${revision}`
+              `${formatSpouseName(userLabel)} · v${revision}`
             )}
           </span>
         </div>
