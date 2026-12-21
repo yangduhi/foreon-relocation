@@ -61,6 +61,18 @@
   --apple-red-text: #B3150E;
   --apple-red-tint: rgba(255, 59, 48, 0.12);
 
+  /* Semantic On-Accent, Banner & Toast Surface Tokens (WCAG AA) */
+  --apple-on-accent: #FFFFFF;
+  --apple-orange-banner: rgba(148, 63, 0, 0.94);
+  --apple-toast-bg: rgba(28, 28, 30, 0.94);
+  --apple-toast-border: rgba(255, 255, 255, 0.14);
+  --apple-toast-action-bg: rgba(10, 132, 255, 0.24);
+  --apple-toast-action-text: #64B5FF;
+  --apple-toast-success: #30D158;
+  --apple-toast-warning: #FF9F0A;
+  --apple-toast-error: #FF453A;
+  --apple-toast-info: #64B5FF;
+
   /* Dynamic Type rem Spatial Grid & Touch Target */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -1255,7 +1267,8 @@ html:has(.foreon-login-root) {
   .kpi-flash {
     animation: none;
   }
-  .apple-segmented-thumb {
+  .apple-segmented-thumb,
+  .pin-dot {
     transition: none;
   }
 }

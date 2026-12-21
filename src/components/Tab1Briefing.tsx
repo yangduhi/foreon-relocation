@@ -740,7 +740,7 @@ export function Tab1Briefing({
                         onClick={() => setDetailUnit(unit)}
                         className="relative z-10 rounded-[0.5rem] border-0 bg-transparent font-semibold"
                         style={{
-                          minHeight: '2.25rem',
+                          minHeight: 'var(--touch-min)',
                           fontSize: 'var(--text-caption)',
                           color: selected ? 'var(--apple-label-primary)' : 'var(--apple-label-secondary)',
                         }}
@@ -965,7 +965,7 @@ export function Tab1Briefing({
                             type="button"
                             onClick={() => onApplyToSimulator?.(deal)}
                             className="apple-pressable flex w-full items-center justify-between gap-2 rounded-lg border-0 bg-transparent px-1.5 py-1.5 text-left"
-                            style={{ minHeight: '2.25rem', fontSize: 'var(--text-caption)' }}
+                            style={{ minHeight: 'var(--touch-min)', fontSize: 'var(--text-caption)' }}
                             title="탭하여 이 실거래가로 시뮬레이션"
                           >
                             <span

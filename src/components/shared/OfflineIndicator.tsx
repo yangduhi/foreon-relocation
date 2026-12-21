@@ -20,9 +20,10 @@ export function OfflineIndicator({ isOfflineReadOnly = false }: OfflineIndicator
       style={{ top: 'calc(3.75rem + env(safe-area-inset-top))' }}
     >
       <div
-        className="flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium text-white shadow-md"
+        className="flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium shadow-md"
         style={{
-          background: 'rgba(180, 83, 9, 0.94)',
+          background: 'var(--apple-orange-banner)',
+          color: 'var(--apple-on-accent)',
           fontSize: 'var(--text-caption)',
         }}
       >

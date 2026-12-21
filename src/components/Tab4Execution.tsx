@@ -670,7 +670,7 @@ export function Tab4Execution({
                   onClick={() => setActiveChunk(chunk.id)}
                   className="apple-pressable rounded-[0.5rem] border-0 font-semibold"
                   style={{
-                    minHeight: '2.25rem',
+                    minHeight: 'var(--touch-min)',
                     fontSize: 'var(--text-caption)',
                     background: selected ? 'var(--apple-bg-secondary)' : 'transparent',
                     color: selected ? 'var(--apple-label-primary)' : 'var(--apple-label-secondary)',
@@ -1598,7 +1598,7 @@ export function Tab4Execution({
                             onClick={() => onApplyBankQuote(log.quotedRatePct, log.interestType, log.bankAndBranch)}
                             className="apple-pressable mt-0.5 inline-flex items-center justify-center gap-1 rounded-lg border-0 py-1.5 font-semibold"
                             style={{
-                              minHeight: '2.25rem',
+                              minHeight: 'var(--touch-min)',
                               background: 'var(--apple-blue-tint)',
                               color: 'var(--apple-blue-text)',
                               fontSize: 'var(--text-caption)',

@@ -679,7 +679,7 @@ export function Tab3Simulator({
                 }}
                 className="relative z-10 rounded-[0.5rem] border-0 bg-transparent px-2 font-semibold"
                 style={{
-                  minHeight: '2.25rem',
+                  minHeight: 'var(--touch-min)',
                   fontSize: 'var(--text-subhead)',
                   color: active ? 'var(--apple-label-primary)' : 'var(--apple-label-secondary)',
                   whiteSpace: 'nowrap',
@@ -881,7 +881,7 @@ export function Tab3Simulator({
                       aria-label="금리 스트레스 테스트 변동폭"
                       onChange={(e) => setStressRateDelta(Number(e.target.value))}
                       className="w-full"
-                      style={{ accentColor: 'var(--apple-blue-button)', minHeight: '1.75rem' }}
+                      style={{ accentColor: 'var(--apple-blue-button)', minHeight: 'var(--touch-min)' }}
                     />
                   </div>
 
@@ -1254,7 +1254,7 @@ export function Tab3Simulator({
                               minHeight: 'var(--touch-min)',
                               fontSize: 'var(--text-caption)',
                               background: active ? 'var(--apple-blue-button)' : 'var(--apple-bg-tertiary)',
-                              color: active ? '#FFFFFF' : 'var(--apple-label-primary)',
+                              color: active ? 'var(--apple-on-accent)' : 'var(--apple-label-primary)',
                             }}
                           >
                             {preset.label}

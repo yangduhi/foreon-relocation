@@ -21,13 +21,33 @@ export function ToastHost({ toast, onDismiss, bottomOffset }: ToastHostProps) {
 
   const icon =
     toast.severity === 'success' ? (
-      <CheckCircle2 size={16} strokeWidth={2} style={{ color: '#30D158' }} aria-hidden="true" />
+      <CheckCircle2
+        size={16}
+        strokeWidth={2}
+        style={{ color: 'var(--apple-toast-success)' }}
+        aria-hidden="true"
+      />
     ) : toast.severity === 'warning' ? (
-      <AlertTriangle size={16} strokeWidth={2} style={{ color: '#FF9F0A' }} aria-hidden="true" />
+      <AlertTriangle
+        size={16}
+        strokeWidth={2}
+        style={{ color: 'var(--apple-toast-warning)' }}
+        aria-hidden="true"
+      />
     ) : toast.severity === 'error' ? (
-      <XCircle size={16} strokeWidth={2} style={{ color: '#FF453A' }} aria-hidden="true" />
+      <XCircle
+        size={16}
+        strokeWidth={2}
+        style={{ color: 'var(--apple-toast-error)' }}
+        aria-hidden="true"
+      />
     ) : (
-      <Info size={16} strokeWidth={2} style={{ color: '#64B5FF' }} aria-hidden="true" />
+      <Info
+        size={16}
+        strokeWidth={2}
+        style={{ color: 'var(--apple-toast-info)' }}
+        aria-hidden="true"
+      />
     );
 
   return (
@@ -38,12 +58,13 @@ export function ToastHost({ toast, onDismiss, bottomOffset }: ToastHostProps) {
       style={{ bottom: bottomOffset ?? 'calc(4.75rem + env(safe-area-inset-bottom))' }}
     >
       <div
-        className="pointer-events-auto flex max-w-[460px] items-center gap-2.5 rounded-full px-4 py-2.5 text-white shadow-xl"
+        className="pointer-events-auto flex max-w-[460px] items-center gap-2 rounded-full pl-4 pr-2 py-1.5 shadow-xl"
         style={{
-          background: 'rgba(28, 28, 30, 0.94)',
+          background: 'var(--apple-toast-bg)',
+          color: 'var(--apple-on-accent)',
           backdropFilter: 'blur(16px)',
           WebkitBackdropFilter: 'blur(16px)',
-          border: '1px solid rgba(255, 255, 255, 0.14)',
+          border: '1px solid var(--apple-toast-border)',
           fontSize: 'var(--text-subhead)',
           animation: 'apple-tab-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) both',
         }}
@@ -57,12 +78,12 @@ export function ToastHost({ toast, onDismiss, bottomOffset }: ToastHostProps) {
               toast.onAction?.();
               onDismiss();
             }}
-            className="apple-pressable shrink-0 rounded-full border-0 px-2.5 font-semibold"
+            className="apple-pressable shrink-0 rounded-full border-0 px-3 font-semibold"
             style={{
-              minHeight: '2rem',
+              minHeight: 'var(--touch-min)',
               fontSize: 'var(--text-caption)',
-              background: 'rgba(10, 132, 255, 0.24)',
-              color: '#64B5FF',
+              background: 'var(--apple-toast-action-bg)',
+              color: 'var(--apple-toast-action-text)',
             }}
           >
             {toast.actionLabel}
@@ -72,9 +93,10 @@ export function ToastHost({ toast, onDismiss, bottomOffset }: ToastHostProps) {
           type="button"
           onClick={onDismiss}
           aria-label="알림 닫기"
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-white/70"
+          className="flex shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-white/80"
+          style={{ minWidth: 'var(--touch-min)', minHeight: 'var(--touch-min)' }}
         >
-          <X size={14} strokeWidth={2} aria-hidden="true" />
+          <X size={15} strokeWidth={2} aria-hidden="true" />
         </button>
       </div>
     </div>

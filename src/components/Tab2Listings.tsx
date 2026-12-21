@@ -788,7 +788,7 @@ export function Tab2Listings({
                     minHeight: 'var(--touch-min)',
                     fontSize: 'var(--text-caption)',
                     background: active ? 'var(--apple-blue-button)' : 'var(--apple-bg-secondary)',
-                    color: active ? '#FFFFFF' : 'var(--apple-label-primary)',
+                    color: active ? 'var(--apple-on-accent)' : 'var(--apple-label-primary)',
                     boxShadow: active ? 'none' : 'var(--shadow-card)',
                     whiteSpace: 'nowrap',
                   }}
@@ -799,7 +799,7 @@ export function Tab2Listings({
                     style={{
                       fontSize: '0.6875rem',
                       background: active ? 'rgba(255,255,255,0.2)' : 'var(--apple-bg-tertiary)',
-                      color: active ? '#FFFFFF' : 'var(--apple-label-secondary)',
+                      color: active ? 'var(--apple-on-accent)' : 'var(--apple-label-secondary)',
                     }}
                   >
                     {tab.count}
@@ -899,7 +899,7 @@ export function Tab2Listings({
                     onClick={() => setXiAreaSub(sub.id)}
                     className="apple-pressable numeric rounded-[0.4rem] border-0 px-1 font-medium"
                     style={{
-                      minHeight: '2.1rem',
+                      minHeight: 'var(--touch-min)',
                       fontSize: 'var(--text-caption)',
                       textAlign: 'center',
                       background: active ? 'var(--apple-bg-secondary)' : 'transparent',
@@ -1373,7 +1373,7 @@ export function Tab2Listings({
                 type="button"
                 onClick={() => setCompareIds([])}
                 className="apple-pressable rounded-full border-0 bg-white/15 px-3 font-medium text-white"
-                style={{ minHeight: '2.25rem', fontSize: 'var(--text-caption)' }}
+                style={{ minHeight: 'var(--touch-min)', fontSize: 'var(--text-caption)' }}
               >
                 해제
               </button>
@@ -1381,7 +1381,7 @@ export function Tab2Listings({
                 type="button"
                 onClick={() => setCompareSheetOpen(true)}
                 className="apple-pressable rounded-full border-0 bg-white px-3.5 font-bold"
-                style={{ minHeight: '2.25rem', fontSize: 'var(--text-caption)', color: 'var(--apple-blue-button)' }}
+                style={{ minHeight: 'var(--touch-min)', fontSize: 'var(--text-caption)', color: 'var(--apple-blue-button)' }}
               >
                 나란히 비교
               </button>
@@ -1537,7 +1537,7 @@ export function Tab2Listings({
                     minHeight: 'var(--touch-min)',
                     fontSize: 'var(--text-caption)',
                     background: floorTier === f.id ? 'var(--apple-blue-button)' : 'var(--apple-bg-tertiary)',
-                    color: floorTier === f.id ? '#FFFFFF' : 'var(--apple-label-primary)',
+                    color: floorTier === f.id ? 'var(--apple-on-accent)' : 'var(--apple-label-primary)',
                   }}
                 >
                   {f.label}
@@ -1731,7 +1731,7 @@ export function Tab2Listings({
                   onClick={() => void handlePasteFromClipboard()}
                   className="apple-pressable inline-flex items-center gap-1 rounded-full border-0 px-2.5 font-semibold"
                   style={{
-                    minHeight: '2.25rem',
+                    minHeight: 'var(--touch-min)',
                     fontSize: 'var(--text-caption)',
                     background: 'var(--apple-blue-tint)',
                     color: 'var(--apple-blue-text)',
