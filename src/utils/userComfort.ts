@@ -1,108 +1,28 @@
 import type {
-  ActivityLogItem,
   ChecklistItem,
   DeltaBriefingSummary,
   PermitDocItem,
   PolicyAlert,
   TimelineDates,
 } from '../types/domain';
-import { formatCompactEok, formatKoreanManwon, formatSpouseName } from './format';
+import { formatCompactEok, formatKoreanManwon } from './format';
 import { evaluateTimelineDeadlines } from './timeline';
-
-export type PreferredUnit = 'ALL' | 'FOREON_59' | 'FOREON_84';
-export type ViewDensity = 'simple' | 'detailed';
-export type CoupleReaction = 'LIKE' | 'HOLD' | 'PASS';
-export type CoupleConsensus = 'BOTH_LIKE' | 'DISAGREE' | 'NONE';
-
-export interface CoupleReactionsMap {
-  양두희?: CoupleReaction;
-  최수인?: CoupleReaction;
-}
-
-const REACTION_TAG_REGEX = /\s*\[반응:([^\]]+)\]\s*$/;
-
-/**
- * #24 ListingItem.notes 끝에 인코딩된 부부 반응 태그 파싱 (서버 스키마 무변경 실시간 동기화).
- */
-export function parseCoupleReactions(notes: string | undefined | null): CoupleReactionsMap {
-  if (!notes) return {};
-  const match = REACTION_TAG_REGEX.exec(notes);
-  if (!match) return {};
-  const result: CoupleReactionsMap = {};
-  for (const part of match[1].split(',')) {
-    const [rawKey, rawVal] = part.split('=').map((s) => s.trim());
-    if (
-      (rawKey === '양두희' || rawKey === '최수인') &&
-      (rawVal === 'LIKE' || rawVal === 'HOLD' || rawVal === 'PASS')
-    ) {
-      result[rawKey] = rawVal;
-    }
-  }
-  return result;
-}
-
-export function stripCoupleReactionTag(notes: string | undefined | null): string {
-  if (!notes) return '';
-  return notes.replace(REACTION_TAG_REGEX, '').trimEnd();
-}
-
-export function setCoupleReaction(
-  notes: string | undefined | null,
-  spouseLabel: string,
-  reaction: CoupleReaction | null
-): string {
-  const cleanNotes = stripCoupleReactionTag(notes);
-  const current = parseCoupleReactions(notes);
-  const normalized = formatSpouseName(spouseLabel);
-  const key: '양두희' | '최수인' = normalized.includes('최수인') ? '최수인' : '양두희';
-
-  if (reaction === null || current[key] === reaction) {
-    delete current[key];
-  } else {
-    current[key] = reaction;
-  }
-
-  const entries = (['양두희', '최수인'] as const)
-    .filter((k) => Boolean(current[k]))
-    .map((k) => `${k}=${current[k]}`);
-
-  if (entries.length === 0) return cleanNotes;
-  const tag = `[반응:${entries.join(',')}]`;
-  return cleanNotes ? `${cleanNotes} ${tag}` : tag;
-}
-
-export function getCoupleConsensus(reactions: CoupleReactionsMap): CoupleConsensus {
-  const a = reactions['양두희'];
-  const b = reactions['최수인'];
-  if (!a || !b) return 'NONE';
-  if (a === 'LIKE' && b === 'LIKE') return 'BOTH_LIKE';
-  if (a !== b) return 'DISAGREE';
-  return 'NONE';
-}
 
 /**
  * #1 자연어 1줄 브리핑 생성
  */
 export function buildNaturalBriefingSentence(params: {
-  preferredUnit: PreferredUnit;
   surplus59Manwon: number;
   surplus84Manwon: number;
   deltaBriefing: DeltaBriefingSummary;
 }): string {
-  const { preferredUnit, surplus59Manwon, surplus84Manwon, deltaBriefing } = params;
+  const { surplus59Manwon, surplus84Manwon, deltaBriefing } = params;
   const describeSurplus = (val: number) =>
     val >= 0
       ? `${formatKoreanManwon(val)} 여유`
       : `${formatKoreanManwon(Math.abs(val))} 부족`;
 
-  let mainSentence: string;
-  if (preferredUnit === 'FOREON_59') {
-    mainSentence = `오늘 주력 포레온 59㎡는 ${describeSurplus(surplus59Manwon)} 상태예요.`;
-  } else if (preferredUnit === 'FOREON_84') {
-    mainSentence = `오늘 주력 포레온 84㎡는 ${describeSurplus(surplus84Manwon)} 상태예요.`;
-  } else {
-    mainSentence = `오늘 포레온 59㎡는 ${describeSurplus(surplus59Manwon)}, 84㎡는 ${describeSurplus(surplus84Manwon)}해요.`;
-  }
+  const mainSentence = `오늘 포레온 59㎡는 ${describeSurplus(surplus59Manwon)}, 84㎡는 ${describeSurplus(surplus84Manwon)}해요.`;
 
   const parts: string[] = [];
   if (deltaBriefing.priceDropCount > 0) {
@@ -196,7 +116,6 @@ export function loadAndRotateKpiSnapshot(
     const latest = parsed.latest ?? null;
 
     if (latest && latest.dateKey !== todayKey) {
-      // New day: promote yesterday's latest to today's baseline
       window.localStorage.setItem(
         KPI_SNAPSHOT_KEY,
         JSON.stringify({ baseline: latest, latest: { ...current, dateKey: todayKey } })
@@ -204,7 +123,6 @@ export function loadAndRotateKpiSnapshot(
       return latest;
     }
 
-    // Same day: keep baseline, update latest
     window.localStorage.setItem(
       KPI_SNAPSHOT_KEY,
       JSON.stringify({
@@ -358,60 +276,5 @@ export function pickTodayOneThing(params: {
     actionLabel: '매물 보기',
     target: 'listings',
     urgency: 'calm',
-  };
-}
-
-/**
- * #26 배우자 최근 변경 1줄 안내
- */
-export function inferActivityTargetTab(
-  log: ActivityLogItem
-): 'briefing' | 'listings' | 'simulator' | 'execution' {
-  const hay = `${log.actionType} ${log.summary}`.toLowerCase();
-  if (hay.includes('매물') || hay.includes('벤치마크') || hay.includes('listing')) {
-    return 'listings';
-  }
-  if (
-    hay.includes('체크리스트') ||
-    hay.includes('일정') ||
-    hay.includes('서류') ||
-    hay.includes('예산') ||
-    hay.includes('은행') ||
-    hay.includes('해외주식')
-  ) {
-    return 'execution';
-  }
-  if (hay.includes('기준값') || hay.includes('대출') || hay.includes('자산') || hay.includes('금리')) {
-    return 'simulator';
-  }
-  return 'briefing';
-}
-
-export function pickRecentSpouseActivity(params: {
-  activityLog: ActivityLogItem[];
-  currentUserLabel: string;
-  lastSeenActivityId: number;
-}): {
-  log: ActivityLogItem;
-  actorName: string;
-  summary: string;
-  targetTab: 'briefing' | 'listings' | 'simulator' | 'execution';
-} | null {
-  const me = formatSpouseName(params.currentUserLabel);
-  const found = params.activityLog.find((item) => {
-    const actor = formatSpouseName(item.actorLabel);
-    return (
-      item.id > params.lastSeenActivityId &&
-      actor !== me &&
-      actor !== 'system' &&
-      actor !== '시스템'
-    );
-  });
-  if (!found) return null;
-  return {
-    log: found,
-    actorName: formatSpouseName(found.actorLabel),
-    summary: formatSpouseName(found.summary),
-    targetTab: inferActivityTargetTab(found),
   };
 }

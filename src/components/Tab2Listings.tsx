@@ -58,13 +58,6 @@ import {
   type ListingSortKey,
   sortListings,
 } from '../utils/listingSort';
-import {
-  type CoupleReaction,
-  getCoupleConsensus,
-  parseCoupleReactions,
-  setCoupleReaction,
-  stripCoupleReactionTag,
-} from '../utils/userComfort';
 import { AppleSelectMenu } from './shared/AppleSelectMenu';
 import { NumericManwonInput } from './shared/NumericManwonInput';
 import { SheetDialog } from './shared/SheetDialog';
@@ -74,7 +67,6 @@ type ComplexSegment = 'ALL' | 'GODEOK_74' | 'FOREON_59' | 'FOREON_84' | 'GODEOK_
 type XiAreaSub = 'ALL' | '59' | '74' | '84';
 type FloorTierFilter = 'ALL' | 'LOW' | 'MID' | 'HIGH';
 type SourceFilter = 'ALL' | DataSource;
-type ReactionFilter = 'ALL' | 'BOTH_LIKE' | 'SPLIT';
 
 const TAB2_SESSION_KEY = 'foreon_tab2_state_v1';
 
@@ -89,7 +81,6 @@ interface SavedTab2Session {
   minRating?: 0 | 4;
   sourceFilter?: SourceFilter;
   sortKey?: ListingSortKey;
-  reactionFilter?: ReactionFilter;
   scrollY?: number;
 }
 
@@ -112,7 +103,6 @@ interface Tab2ListingsProps {
   syncStatus: SyncStatusItem[];
   benchmarkPrices: BenchmarkPriceItem[];
   isOfflineReadOnly: boolean;
-  currentUserLabel?: string;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
   onCreateListing: (input: CreateListingInput) => Promise<ListingItem | null>;
   onUpdateListing: (
@@ -270,7 +260,6 @@ export function Tab2Listings({
   syncStatus,
   benchmarkPrices,
   isOfflineReadOnly,
-  currentUserLabel = '양두희',
   searchInputRef,
   onCreateListing,
   onUpdateListing,
@@ -291,8 +280,6 @@ export function Tab2Listings({
   const [floorTier, setFloorTier] = useState<FloorTierFilter>(initialSession.floorTier ?? 'ALL');
   const [minRating, setMinRating] = useState<0 | 4>(initialSession.minRating ?? 0);
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>(initialSession.sourceFilter ?? 'ALL');
-  // #24 부부 반응 필터
-  const [reactionFilter, setReactionFilter] = useState<ReactionFilter>(initialSession.reactionFilter ?? 'ALL');
   // #20 포레온 동별 단지·역·학교 팝오버
   const [buildingInfoSheet, setBuildingInfoSheet] = useState<ForeonBuildingInfo | null>(null);
 
@@ -314,7 +301,6 @@ export function Tab2Listings({
         minRating,
         sourceFilter,
         sortKey,
-        reactionFilter,
         scrollY: overrideScrollY ?? Math.round(window.scrollY),
       };
       window.sessionStorage.setItem(TAB2_SESSION_KEY, JSON.stringify(payload));
@@ -336,7 +322,6 @@ export function Tab2Listings({
     minRating,
     sourceFilter,
     sortKey,
-    reactionFilter,
   ]);
 
   useEffect(() => {
@@ -509,14 +494,9 @@ export function Tab2Listings({
       if (floorTier !== 'ALL' && detectFloorTier(item.floorInfo) !== floorTier) return false;
       if (minRating > 0 && item.rating < minRating) return false;
       if (sourceFilter !== 'ALL' && item.dataSource !== sourceFilter) return false;
-      if (reactionFilter !== 'ALL') {
-        const consensus = getCoupleConsensus(parseCoupleReactions(item.notes));
-        if (reactionFilter === 'BOTH_LIKE' && consensus !== 'BOTH_LIKE') return false;
-        if (reactionFilter === 'SPLIT' && consensus !== 'DISAGREE') return false;
-      }
 
       if (q) {
-        const hay = `${item.building} ${item.floorInfo} ${item.typeLabel ?? ''} ${stripCoupleReactionTag(item.notes)}`.toLowerCase();
+        const hay = `${item.building} ${item.floorInfo} ${item.typeLabel ?? ''} ${item.notes}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
 
@@ -549,7 +529,6 @@ export function Tab2Listings({
     floorTier,
     minRating,
     sourceFilter,
-    reactionFilter,
     searchQuery,
     sortKey,
   ]);
@@ -650,11 +629,9 @@ export function Tab2Listings({
     if (floorTier !== 'ALL') items.push(floorTier === 'HIGH' ? '고층' : floorTier === 'MID' ? '중층' : '저층');
     if (minRating > 0) items.push(`${minRating}★+`);
     if (sourceFilter !== 'ALL') items.push(getDataSourceLabel(sourceFilter));
-    if (reactionFilter === 'BOTH_LIKE') items.push('둘 다 찜');
-    else if (reactionFilter === 'SPLIT') items.push('의견 다름');
     if (sortKey !== 'PRICE_ASC') items.push(getListingSortLabel(sortKey));
     return items;
-  }, [segment, xiAreaSub, liveInOnly, priceDropOnly, includeInactive, minPriceManwon, maxPriceManwon, floorTier, minRating, sourceFilter, reactionFilter, sortKey]);
+  }, [segment, xiAreaSub, liveInOnly, priceDropOnly, includeInactive, minPriceManwon, maxPriceManwon, floorTier, minRating, sourceFilter, sortKey]);
 
   const resetAllFilters = () => {
     setSegment('ALL');
@@ -668,7 +645,6 @@ export function Tab2Listings({
     setFloorTier('ALL');
     setMinRating(0);
     setSourceFilter('ALL');
-    setReactionFilter('ALL');
     setSortKey('PRICE_ASC');
   };
 
@@ -805,15 +781,8 @@ export function Tab2Listings({
     setSavingId(item.id);
     try {
       const patch: Partial<Pick<ListingItem, 'notes' | 'kbAssessedPriceManwon'>> = {};
-      const currentCleanNote = stripCoupleReactionTag(item.notes);
-      if (draftNotes[item.id] !== undefined && draftNotes[item.id] !== currentCleanNote) {
-        // 기존 부부 반응 태그를 보존한 채 일반 메모만 업데이트
-        const existingReactions = parseCoupleReactions(item.notes);
-        let mergedNotes = draftNotes[item.id].trim();
-        for (const [actor, reaction] of Object.entries(existingReactions)) {
-          mergedNotes = setCoupleReaction(mergedNotes, actor, reaction);
-        }
-        patch.notes = mergedNotes;
+      if (draftNotes[item.id] !== undefined && draftNotes[item.id] !== item.notes) {
+        patch.notes = draftNotes[item.id];
       }
       if (draftKbMap[item.id] !== undefined && draftKbMap[item.id] !== item.kbAssessedPriceManwon) {
         patch.kbAssessedPriceManwon = draftKbMap[item.id];
@@ -824,15 +793,6 @@ export function Tab2Listings({
     } finally {
       setSavingId(null);
     }
-  };
-
-  // #24 매물별 부부 원탭 반응 토글
-  const mySpouseKey: '양두희' | '최수인' = currentUserLabel.includes('최수인') ? '최수인' : '양두희';
-  const handleCoupleReaction = (item: ListingItem, reaction: CoupleReaction) => {
-    if (isOfflineReadOnly) return;
-    triggerHaptic('light');
-    const nextNotes = setCoupleReaction(item.notes, mySpouseKey, reaction);
-    void onUpdateListing(item.id, { notes: nextNotes });
   };
 
   // #41 숨김/거래완료 처리 시 5초 실행취소(Undo) 토스트 제공
@@ -1033,39 +993,6 @@ export function Tab2Listings({
           )}
         </div>
 
-        {/* #24 부부 반응 빠른 필터 칩 */}
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="부부 의견 필터">
-          {(
-            [
-              { id: 'BOTH_LIKE', label: '둘 다 찜 ❤️' },
-              { id: 'SPLIT', label: '의견 다름' },
-            ] as const
-          ).map((chip) => {
-            const active = reactionFilter === chip.id;
-            return (
-              <button
-                key={chip.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  triggerHaptic('light');
-                  setReactionFilter((prev) => (prev === chip.id ? 'ALL' : chip.id));
-                }}
-                className="apple-pressable rounded-full border-0 px-3 font-medium"
-                style={{
-                  minHeight: 'var(--touch-min)',
-                  fontSize: 'var(--text-caption)',
-                  background: active ? 'var(--apple-blue-tint)' : 'var(--apple-bg-secondary)',
-                  color: active ? 'var(--apple-blue-text)' : 'var(--apple-label-secondary)',
-                  boxShadow: active ? 'none' : 'var(--shadow-card)',
-                }}
-              >
-                {chip.label}
-              </button>
-            );
-          })}
-        </div>
-
         {/* 자이 참고 전용 요약 */}
         {segment === 'GODEOK_XI_REF' && (
           <div className="flex w-full min-w-0 flex-col gap-2">
@@ -1227,17 +1154,12 @@ export function Tab2Listings({
               const isBlocked = item.occupancyStatus === 'TENANT_BLOCKED';
               const isExpanded = expandedId === item.id;
               const safeUrl = sanitizeExternalUrl(item.sourceUrl);
-              const cleanNote = stripCoupleReactionTag(item.notes);
-              const noteValue = draftNotes[item.id] ?? cleanNote;
+              const noteValue = draftNotes[item.id] ?? item.notes;
               const kbValue = draftKbMap[item.id] ?? item.kbAssessedPriceManwon;
-              const detailDirty = noteValue !== cleanNote || kbValue !== item.kbAssessedPriceManwon;
+              const detailDirty = noteValue !== item.notes || kbValue !== item.kbAssessedPriceManwon;
               const isXi = isGodeokXiListing(item);
               const isForeon = isForeonComplex(item.complex);
               const foreonInfo = isForeon ? lookupForeonBuildingInfo(item.building) : null;
-              const reactions = parseCoupleReactions(item.notes);
-              const myReaction = reactions[mySpouseKey] ?? null;
-              const spouseEntries = Object.entries(reactions).filter(([actor]) => actor !== mySpouseKey);
-              const consensus = getCoupleConsensus(reactions);
               const shortComplex = isXi ? '고덕자이' : isGodeokIparkListing(item) ? '고센아' : '포레온';
               const ev = evalCache.get(item.id);
               const verdictMeta = ev ? getVerdictMeta(ev.verdict) : null;
@@ -1332,23 +1254,6 @@ export function Tab2Listings({
                               style={{ fontSize: '0.6875rem' }}
                             >
                               {verdictMeta.label} {formatCompactEok(ev.surplusOrShortfallManwon, true)}
-                            </span>
-                          )}
-                          {/* #24 부부 반응 합의 배지 */}
-                          {consensus === 'BOTH_LIKE' && (
-                            <span
-                              className="apple-pill-green shrink-0 rounded-full px-1.5 py-0.5 font-semibold"
-                              style={{ fontSize: '0.6875rem' }}
-                            >
-                              둘 다 찜 ❤️
-                            </span>
-                          )}
-                          {consensus === 'DISAGREE' && (
-                            <span
-                              className="apple-pill-orange shrink-0 rounded-full px-1.5 py-0.5 font-semibold"
-                              style={{ fontSize: '0.6875rem' }}
-                            >
-                              의견 다름
                             </span>
                           )}
                         </div>
@@ -1447,61 +1352,6 @@ export function Tab2Listings({
                             원문
                             <ExternalLink size={11} strokeWidth={1.5} aria-hidden="true" />
                           </a>
-                        )}
-                      </div>
-
-                      {/* #24 매물별 부부 원탭 반응 */}
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5" role="group" aria-label={`${item.building} 부부 반응`}>
-                          {(
-                            [
-                              { key: 'LIKE', label: '❤️ 찜' },
-                              { key: 'HOLD', label: '🤔 보류' },
-                              { key: 'PASS', label: '✕ 패스' },
-                            ] as Array<{ key: CoupleReaction; label: string }>
-                          ).map((btn) => {
-                            const active = myReaction === btn.key;
-                            return (
-                              <button
-                                key={btn.key}
-                                type="button"
-                                disabled={isOfflineReadOnly}
-                                aria-pressed={active}
-                                onClick={() => handleCoupleReaction(item, btn.key)}
-                                className="apple-pressable rounded-full border-0 px-3 font-semibold"
-                                style={{
-                                  minHeight: 'var(--touch-min)',
-                                  fontSize: 'var(--text-caption)',
-                                  background: active
-                                    ? btn.key === 'LIKE'
-                                      ? 'var(--apple-green-tint)'
-                                      : btn.key === 'HOLD'
-                                        ? 'var(--apple-orange-tint)'
-                                        : 'var(--apple-red-tint)'
-                                    : 'var(--apple-bg-secondary)',
-                                  color: active
-                                    ? btn.key === 'LIKE'
-                                      ? 'var(--apple-green-text)'
-                                      : btn.key === 'HOLD'
-                                        ? 'var(--apple-orange-text)'
-                                        : 'var(--apple-red-text)'
-                                    : 'var(--apple-label-secondary)',
-                                }}
-                              >
-                                {btn.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                        {spouseEntries.length > 0 && (
-                          <span style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}>
-                            {spouseEntries
-                              .map(
-                                ([actor, r]) =>
-                                  `${actor}: ${r === 'LIKE' ? '❤️ 찜' : r === 'HOLD' ? '🤔 보류' : '✕ 패스'}`
-                              )
-                              .join(' · ')}
-                          </span>
                         )}
                       </div>
 

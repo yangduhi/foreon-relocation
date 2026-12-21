@@ -1,15 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ActivityLogItem, DeltaBriefingSummary } from '../types/domain';
+import type { DeltaBriefingSummary } from '../types/domain';
 import {
   buildNaturalBriefingSentence,
   computeKpiDeltas,
-  getCoupleConsensus,
-  parseCoupleReactions,
-  pickRecentSpouseActivity,
   pickTodayOneThing,
-  setCoupleReaction,
-  stripCoupleReactionTag,
 } from './userComfort';
 
 const BASE_BRIEFING: DeltaBriefingSummary = {
@@ -26,44 +21,22 @@ const BASE_BRIEFING: DeltaBriefingSummary = {
   headlines: [],
 };
 
-test('couple reactions encode, decode, toggle off, and compute consensus without losing notes', () => {
-  const n1 = setCoupleReaction('남향 로열층', '양두희', 'LIKE');
-  assert.equal(stripCoupleReactionTag(n1), '남향 로열층');
-  assert.deepEqual(parseCoupleReactions(n1), { 양두희: 'LIKE' });
-  assert.equal(getCoupleConsensus(parseCoupleReactions(n1)), 'NONE');
-
-  const n2 = setCoupleReaction(n1, '최수인', 'LIKE');
-  assert.equal(stripCoupleReactionTag(n2), '남향 로열층');
-  assert.deepEqual(parseCoupleReactions(n2), { 양두희: 'LIKE', 최수인: 'LIKE' });
-  assert.equal(getCoupleConsensus(parseCoupleReactions(n2)), 'BOTH_LIKE');
-
-  const n3 = setCoupleReaction(n2, '최수인', 'HOLD');
-  assert.equal(getCoupleConsensus(parseCoupleReactions(n3)), 'DISAGREE');
-
-  // Clicking same reaction again toggles it off
-  const n4 = setCoupleReaction(n3, '최수인', 'HOLD');
-  assert.deepEqual(parseCoupleReactions(n4), { 양두희: 'LIKE' });
-});
-
-test('buildNaturalBriefingSentence adapts to preferred unit and delta counts', () => {
-  const allText = buildNaturalBriefingSentence({
-    preferredUnit: 'ALL',
+test('buildNaturalBriefingSentence summarizes 59/84 surplus and delta counts', () => {
+  const withDelta = buildNaturalBriefingSentence({
     surplus59Manwon: 4200,
     surplus84Manwon: -6800,
     deltaBriefing: BASE_BRIEFING,
   });
-  assert.match(allText, /59㎡/);
-  assert.match(allText, /84㎡/);
-  assert.match(allText, /가격 인하 1건/);
+  assert.match(withDelta, /59㎡/);
+  assert.match(withDelta, /84㎡/);
+  assert.match(withDelta, /가격 인하 1건/);
 
-  const only59 = buildNaturalBriefingSentence({
-    preferredUnit: 'FOREON_59',
+  const noDelta = buildNaturalBriefingSentence({
     surplus59Manwon: 4200,
     surplus84Manwon: -6800,
     deltaBriefing: { ...BASE_BRIEFING, priceDropCount: 0, newListingsCount: 0 },
   });
-  assert.match(only59, /주력 포레온 59㎡/);
-  assert.doesNotMatch(only59, /84㎡/);
+  assert.doesNotMatch(noDelta, /어제보다/);
 });
 
 test('computeKpiDeltas returns exact diffs and flags any change', () => {
@@ -120,41 +93,4 @@ test('pickTodayOneThing prioritizes timeline conflicts and expiring docs over ro
   });
   assert.equal(docPick.urgency, 'urgent');
   assert.match(docPick.title, /주민등록등본/);
-});
-
-test('pickRecentSpouseActivity detects only the other spouse and routes to the right tab', () => {
-  const logs: ActivityLogItem[] = [
-    {
-      id: 12,
-      actorLabel: '양두희',
-      actionType: 'UPDATE_STATE',
-      summary: '공유 기준값 저장',
-      createdAtKst: '2026-12-21T20:00:00+09:00',
-    },
-    {
-      id: 11,
-      actorLabel: '최수인',
-      actionType: 'UPDATE_LISTING',
-      summary: '304동 매물 메모 수정',
-      createdAtKst: '2026-12-21T19:50:00+09:00',
-    },
-  ];
-  const recent = pickRecentSpouseActivity({
-    activityLog: logs,
-    currentUserLabel: '양두희',
-    lastSeenActivityId: 5,
-  });
-  assert.ok(recent);
-  assert.equal(recent.actorName, '최수인');
-  assert.equal(recent.targetTab, 'listings');
-
-  // Already seen
-  assert.equal(
-    pickRecentSpouseActivity({
-      activityLog: logs,
-      currentUserLabel: '양두희',
-      lastSeenActivityId: 11,
-    }),
-    null
-  );
 });

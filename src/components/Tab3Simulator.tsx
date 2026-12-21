@@ -45,7 +45,6 @@ import {
   sanitizeExternalUrl,
 } from '../utils/format';
 import { triggerHaptic } from '../utils/haptics';
-import type { ViewDensity } from '../utils/userComfort';
 import { AppleSelectMenu } from './shared/AppleSelectMenu';
 import { NumericManwonInput } from './shared/NumericManwonInput';
 import { SheetDialog } from './shared/SheetDialog';
@@ -94,8 +93,6 @@ interface Tab3SimulatorProps {
   deltaBriefing: DeltaBriefingSummary;
   appliedListing: ListingItem | null;
   initialUnit?: 'FOREON_59' | 'FOREON_84';
-  viewDensity?: ViewDensity;
-  onChangeViewDensity?: (density: ViewDensity) => void;
   manualForeon59Manwon: number;
   manualForeon84Manwon: number;
   isDirty: boolean;
@@ -146,8 +143,6 @@ export function Tab3Simulator({
   deltaBriefing,
   appliedListing,
   initialUnit = 'FOREON_59',
-  viewDensity = 'detailed',
-  onChangeViewDensity,
   manualForeon59Manwon,
   manualForeon84Manwon,
   isDirty,
@@ -624,28 +619,6 @@ export function Tab3Simulator({
             시뮬레이터
           </h2>
           <div className="flex items-center gap-1">
-            {onChangeViewDensity && (
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('light');
-                  onChangeViewDensity(viewDensity === 'simple' ? 'detailed' : 'simple');
-                }}
-                aria-pressed={viewDensity === 'simple'}
-                className="apple-pressable inline-flex items-center rounded-full border-0 px-2.5 font-medium"
-                style={{
-                  minHeight: 'var(--touch-min)',
-                  fontSize: 'var(--text-caption)',
-                  background:
-                    viewDensity === 'simple' ? 'var(--apple-blue-tint)' : 'var(--apple-bg-secondary)',
-                  color:
-                    viewDensity === 'simple' ? 'var(--apple-blue-text)' : 'var(--apple-label-primary)',
-                  boxShadow: 'var(--shadow-card)',
-                }}
-              >
-                {viewDensity === 'simple' ? '간단히' : '자세히'}
-              </button>
-            )}
             <button
               type="button"
               onClick={() => setSnapshotSheetOpen(true)}
@@ -959,8 +932,8 @@ export function Tab3Simulator({
             )}
           </section>
 
-          {/* #43 자금 흐름 워터폴 차트 (#3 간단히 보기에서는 숨김) */}
-          {targetContext.price > 0 && viewDensity !== 'simple' && (
+          {/* #43 자금 흐름 워터폴 차트 */}
+          {targetContext.price > 0 && (
             <section className="card p-4" aria-label="자금 흐름 워터폴">
               <h3
                 className="m-0 mb-2.5 font-semibold"
