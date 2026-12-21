@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppTabId } from '../components/BottomTabBar';
 import type { RevisionConflictState } from '../components/Tab3Simulator';
+import type { ToastItem, ToastSeverity } from '../components/shared/ToastHost';
 import { IS_DEV_SANDBOX_ALLOWED } from '../config/env';
 import {
   type ApiPort,
@@ -30,26 +31,34 @@ import type {
   AssetProfile,
   BootstrapResponse,
   ChecklistItem,
+  InterestType,
   ListingItem,
   LoanSimulationConfig,
   RuleConfig,
 } from '../types/domain';
 import { recomputeBriefingFromListings } from '../utils/baselinePrices';
 import { nowKstIso } from '../utils/format';
+import { triggerHaptic } from '../utils/haptics';
 import { tryAutoOpenExternalBrowser } from '../utils/inAppBrowser';
 
 export type SessionMode = 'UNAUTH' | 'AUTHENTICATED' | 'OFFLINE_UNLOCKED' | 'DEV_SANDBOX';
+
+export interface ShowToastOptions {
+  severity?: ToastSeverity;
+  actionLabel?: string;
+  onAction?: () => void;
+  durationMs?: number;
+}
 
 /**
  * 전역 세션, 낙관적 락(revision), 401/403/409 오류 복구,
  * 및 직렬화된 ApiPort(Worker / In-Memory Sandbox 교체 가능) 오케스트레이션 훅.
  */
 export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClient) {
-  // 1회 로그인 후 authSession(localStorage)에 세션을 저장해 자동 로그인을 유지하며,
-  // 설정 화면의 명시적 로그아웃 또는 403 비인가 응답 시에만 파기한다.
   const idTokenRef = useRef<string | null>(null);
   const activeApiRef = useRef<ApiPort>(workerApi);
   const authRequestSeqRef = useRef(0);
+  const toastSeqRef = useRef(0);
   const pendingRetryRef = useRef<((token: string) => Promise<void>) | null>(null);
   const mutationRunnerRef = useRef(createSerializedTaskRunner());
 
@@ -63,6 +72,7 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
 
   const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
   const [activeTab, setActiveTab] = useState<AppTabId>('briefing');
+  const [simulatorInitialUnit, setSimulatorInitialUnit] = useState<'FOREON_59' | 'FOREON_84'>('FOREON_84');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [policyRadarOpen, setPolicyRadarOpen] = useState(false);
   const [appliedListing, setAppliedListing] = useState<ListingItem | null>(null);
@@ -73,18 +83,36 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
   const [manualForeon84Manwon, setManualForeon84Manwon] = useState(0);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [revisionConflict, setRevisionConflict] = useState<RevisionConflictState | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastItem | null>(null);
+  const [toastDurationMs, setToastDurationMs] = useState(3200);
+  const [briefingCheckedMeta, setBriefingCheckedMeta] = useState<{
+    checkedBy: string;
+    checkedAtKst: string;
+  } | null>(null);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
+  const showToast = useCallback((message: string, opts?: ShowToastOptions) => {
+    const id = ++toastSeqRef.current;
+    setToastDurationMs(opts?.durationMs ?? (opts?.actionLabel ? 6500 : 3200));
+    setToast({
+      id,
+      message,
+      severity: opts?.severity ?? 'info',
+      actionLabel: opts?.actionLabel,
+      onAction: opts?.onAction,
+    });
+  }, []);
+
+  const dismissToast = useCallback(() => {
+    setToast(null);
   }, []);
 
   useEffect(() => {
-    if (!toastMessage) return;
-    const id = window.setTimeout(() => setToastMessage(null), 3200);
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(null), toastDurationMs);
     return () => window.clearTimeout(id);
-  }, [toastMessage]);
+  }, [toast, toastDurationMs]);
 
   const wipeAllLocalData = useCallback(
     (noticeMessage?: string, disableAutoLogin = true) => {
@@ -166,7 +194,8 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
             showToast(
               err instanceof Error
                 ? err.message
-                : '요청을 저장하지 못했습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요.'
+                : '요청을 저장하지 못했습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요.',
+              { severity: 'error' }
             );
           }
           return false;
@@ -174,6 +203,25 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
       }),
     [sessionMode, showToast, wipeAllLocalData]
   );
+
+  const handleRefreshBootstrap = useCallback(async () => {
+    if (sessionMode === 'OFFLINE_UNLOCKED') {
+      showToast('오프라인 읽기 전용 모드에서는 새로고침할 수 없습니다.', { severity: 'warning' });
+      return;
+    }
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    triggerHaptic('light');
+    try {
+      await runAuthedAction(async (api, token) => {
+        const data = await api.fetchBootstrap(token);
+        syncBootstrapIntoState(data, !isDirty);
+        showToast(`최신 데이터 동기화 완료 (v${data.appState.revision})`, { severity: 'success' });
+      });
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [isDirty, isRefreshing, runAuthedAction, sessionMode, showToast, syncBootstrapIntoState]);
 
   const transitionToSession = useCallback((nextMode: SessionMode, afterTransition?: () => void) => {
     const prefersReduced =
@@ -263,7 +311,7 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
         setIsDirty(false);
         setAuthErrorMessage(null);
         transitionToSession('OFFLINE_UNLOCKED', () => {
-          showToast('오프라인 암호화 캐시를 읽기 전용으로 열었습니다.');
+          showToast('오프라인 암호화 캐시를 읽기 전용으로 열었습니다.', { severity: 'info' });
         });
         return { ok: true };
       }
@@ -282,7 +330,7 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
     syncBootstrapIntoState(initial, true);
     setAuthErrorMessage(null);
     transitionToSession('DEV_SANDBOX', () => {
-      showToast('개발 샌드박스(0원 초기 상태)로 진입했습니다.');
+      showToast('개발 샌드박스(0원 초기 상태)로 진입했습니다.', { severity: 'info' });
     });
   }, [showToast, syncBootstrapIntoState, transitionToSession]);
 
@@ -292,7 +340,7 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
       saveRememberedSession(newToken);
       setAutoLoginEnabled(true);
       setShowReauthSheet(false);
-      showToast('세션이 갱신되었습니다.');
+      showToast('세션이 갱신되었습니다.', { severity: 'success' });
       const retry = pendingRetryRef.current;
       pendingRetryRef.current = null;
       if (retry) {
@@ -319,7 +367,8 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
           const res = await api.putAppState(token, expectedRevision, patch);
           syncBootstrapIntoState({ ...bootstrap, appState: res.appState }, true);
           setRevisionConflict(null);
-          showToast(`공유 기준값 저장 완료 (v${res.revision})`);
+          triggerHaptic('success');
+          showToast(`공유 기준값 저장 완료 (v${res.revision})`, { severity: 'success' });
         }, tokenOverride);
       } finally {
         setIsSaving(false);
@@ -338,16 +387,42 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
       return runAuthedAction(async (api, token) => {
         const res = await api.putAppState(token, bootstrap.appState.revision, patch);
         syncBootstrapIntoState({ ...bootstrap, appState: res.appState }, syncDraftProfile);
-        showToast(`${toastText} (v${res.revision})`);
+        triggerHaptic('success');
+        showToast(`${toastText} (v${res.revision})`, { severity: 'success' });
       });
     },
     [bootstrap, runAuthedAction, showToast, syncBootstrapIntoState]
+  );
+
+  const handleApplyBankQuote = useCallback(
+    (quotedRatePct: number, interestType: InterestType, bankName: string) => {
+      setDraftLoanConfig((prev) =>
+        prev
+          ? {
+              ...prev,
+              mortgageRatePct: quotedRatePct,
+              interestType,
+            }
+          : prev
+      );
+      setIsDirty(true);
+      setActiveTab('simulator');
+      triggerHaptic('medium');
+      showToast(`${bankName} 상담 금리(${quotedRatePct.toFixed(2)}%)를 시뮬레이터에 반영했습니다.`, {
+        severity: 'success',
+      });
+    },
+    [showToast]
   );
 
   const handleAcknowledgeBriefing = useCallback(async () => {
     if (!bootstrap) return;
     await runAuthedAction(async (api, token) => {
       const res = await api.postCheckBriefing(token);
+      setBriefingCheckedMeta({
+        checkedBy: bootstrap.currentUser.displayLabel,
+        checkedAtKst: res.lastCheckedAtKst,
+      });
       setBootstrap((curr) =>
         curr
           ? {
@@ -360,15 +435,18 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
             }
           : curr
       );
-      showToast('브리핑 확인 완료');
+      triggerHaptic('success');
+      showToast('브리핑 확인 완료', { severity: 'success' });
     });
   }, [bootstrap, runAuthedAction, showToast]);
 
   const handleCreateListing = useCallback(
-    async (input: CreateListingInput): Promise<boolean> => {
-      if (!bootstrap) return false;
-      return runAuthedAction(async (api, token) => {
+    async (input: CreateListingInput): Promise<ListingItem | null> => {
+      if (!bootstrap) return null;
+      let createdItem: ListingItem | null = null;
+      await runAuthedAction(async (api, token) => {
         const res = await api.postListing(token, input);
+        createdItem = res.item;
         const nextListings = [res.item, ...bootstrap.listings];
         syncBootstrapIntoState(
           {
@@ -378,8 +456,10 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
           },
           false
         );
-        showToast('매물이 등록되었습니다.');
+        triggerHaptic('success');
+        showToast('매물이 등록되었습니다.', { severity: 'success' });
       });
+      return createdItem;
     },
     [bootstrap, runAuthedAction, showToast, syncBootstrapIntoState]
   );
@@ -418,7 +498,7 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
           },
           false
         );
-        showToast('매물 정보가 저장되었습니다.');
+        showToast('매물 정보가 저장되었습니다.', { severity: 'success' });
       });
       if (!succeeded) {
         setBootstrap((curr) => (curr ? prevBootstrap : curr));
@@ -447,7 +527,8 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
           },
           false
         );
-        showToast('정책 알림을 읽음 처리했습니다.');
+        triggerHaptic('light');
+        showToast('정책 알림을 읽음 처리했습니다.', { severity: 'success' });
       });
     },
     [bootstrap, runAuthedAction, showToast, syncBootstrapIntoState]
@@ -476,7 +557,8 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
         },
         false
       );
-      showToast(`${unread.length}건 모두 읽음 처리했습니다.`);
+      triggerHaptic('success');
+      showToast(`${unread.length}건 모두 읽음 처리했습니다.`, { severity: 'success' });
     });
   }, [bootstrap, runAuthedAction, showToast, syncBootstrapIntoState]);
 
@@ -500,7 +582,8 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
           },
           false
         );
-        showToast(`규제 기준이 ${res.ruleConfig.version}(으)로 반영되었습니다.`);
+        triggerHaptic('success');
+        showToast(`규제 기준이 ${res.ruleConfig.version}(으)로 반영되었습니다.`, { severity: 'success' });
       });
     },
     [bootstrap, runAuthedAction, showToast, syncBootstrapIntoState]
@@ -531,7 +614,7 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
         succeeded = true;
         const nextList = prevBootstrap.checklist.map((item) => (item.id === id ? res.item : item));
         syncBootstrapIntoState({ ...prevBootstrap, checklist: nextList }, false);
-        showToast('체크리스트가 저장되었습니다.');
+        showToast('체크리스트가 저장되었습니다.', { severity: 'success' });
       });
       if (!succeeded) {
         setBootstrap((curr) => (curr ? prevBootstrap : curr));
@@ -539,7 +622,6 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
     },
     [bootstrap, runAuthedAction, showToast, syncBootstrapIntoState]
   );
-
 
   return {
     sessionMode,
@@ -552,6 +634,8 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
     bootstrap,
     activeTab,
     setActiveTab,
+    simulatorInitialUnit,
+    setSimulatorInitialUnit,
     settingsOpen,
     setSettingsOpen,
     policyRadarOpen,
@@ -569,14 +653,18 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
     isDirty,
     setIsDirty,
     isSaving,
+    isRefreshing,
     revisionConflict,
     setRevisionConflict,
-    toastMessage,
+    toast,
     showToast,
+    dismissToast,
+    briefingCheckedMeta,
     isOfflineReadOnly: sessionMode === 'OFFLINE_UNLOCKED',
     isDevSandbox: IS_DEV_SANDBOX_ALLOWED && sessionMode === 'DEV_SANDBOX',
     wipeAllLocalData,
     syncBootstrapIntoState,
+    handleRefreshBootstrap,
     handleCancelAuth,
     handleGoogleCredential,
     handleUnlockWithPin,
@@ -584,6 +672,7 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
     handleReauthenticated,
     executeSaveSharedState,
     handleSaveAppStateSlice,
+    handleApplyBankQuote,
     handleAcknowledgeBriefing,
     handleCreateListing,
     handleUpdateListing,

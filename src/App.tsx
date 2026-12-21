@@ -1,3 +1,5 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { BottomTabBar } from './components/BottomTabBar';
 import { HeaderBar } from './components/HeaderBar';
 import { LoginGate } from './components/LoginGate';
@@ -6,6 +8,7 @@ import { ReauthSheet } from './components/ReauthSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 import { LaunchCurtain } from './components/shared/LaunchCurtain';
 import { OfflineIndicator } from './components/shared/OfflineIndicator';
+import { ToastHost } from './components/shared/ToastHost';
 import { Tab1Briefing } from './components/Tab1Briefing';
 import { Tab2Listings } from './components/Tab2Listings';
 import { Tab3Simulator } from './components/Tab3Simulator';
@@ -15,14 +18,52 @@ import { useDashboardController } from './hooks/useDashboardController';
 import { useThemeMode } from './hooks/useThemeMode';
 import type { AssetProfile } from './types/domain';
 import { nowKstIso } from './utils/format';
+import { triggerHaptic } from './utils/haptics';
 
-function DashboardSkeleton() {
+type TabId = 'briefing' | 'listings' | 'simulator' | 'execution';
+
+const PULL_REFRESH_THRESHOLD_PX = 72;
+
+// #8 Tab-specific skeleton layouts
+function DashboardSkeleton({ tab }: { tab: TabId }) {
+  if (tab === 'listings') {
+    return (
+      <div className="flex flex-col gap-3" aria-label="매물 불러오는 중" aria-busy="true">
+        <div className="flex gap-2">
+          <div className="skeleton h-10 w-24 rounded-full" />
+          <div className="skeleton h-10 w-24 rounded-full" />
+          <div className="skeleton h-10 w-24 rounded-full" />
+        </div>
+        <div className="skeleton h-11 w-full rounded-[0.625rem]" />
+        <div className="skeleton h-36 w-full rounded-[var(--radius-card)]" />
+        <div className="skeleton h-36 w-full rounded-[var(--radius-card)]" />
+      </div>
+    );
+  }
+  if (tab === 'simulator') {
+    return (
+      <div className="flex flex-col gap-4" aria-label="계산기 불러오는 중" aria-busy="true">
+        <div className="skeleton h-10 w-full rounded-[0.625rem]" />
+        <div className="skeleton h-48 w-full rounded-[var(--radius-card)]" />
+        <div className="skeleton h-32 w-full rounded-[var(--radius-card)]" />
+        <div className="skeleton h-44 w-full rounded-[var(--radius-card)]" />
+      </div>
+    );
+  }
+  if (tab === 'execution') {
+    return (
+      <div className="flex flex-col gap-4" aria-label="실행 보드 불러오는 중" aria-busy="true">
+        <div className="skeleton h-20 w-full rounded-[var(--radius-card)]" />
+        <div className="skeleton h-52 w-full rounded-[var(--radius-card)]" />
+        <div className="skeleton h-40 w-full rounded-[var(--radius-card)]" />
+      </div>
+    );
+  }
   return (
-    <div className="flex flex-col gap-4" aria-label="데이터 불러오는 중" aria-busy="true">
-      <div className="skeleton h-11 w-full" />
-      <div className="skeleton h-32 w-full" />
-      <div className="skeleton h-64 w-full" />
-      <div className="skeleton h-48 w-full" />
+    <div className="flex flex-col gap-4" aria-label="브리핑 불러오는 중" aria-busy="true">
+      <div className="skeleton h-52 w-full rounded-[var(--radius-card)]" />
+      <div className="skeleton h-24 w-full rounded-[var(--radius-card)]" />
+      <div className="skeleton h-44 w-full rounded-[var(--radius-card)]" />
     </div>
   );
 }
@@ -30,6 +71,152 @@ function DashboardSkeleton() {
 export default function App() {
   const c = useDashboardController();
   const { theme, toggleTheme } = useThemeMode();
+
+  // #4 Per-tab scroll position memory
+  const scrollPositionsRef = useRef<Record<TabId, number>>({
+    briefing: 0,
+    listings: 0,
+    simulator: 0,
+    execution: 0,
+  });
+
+  // #18 Ref for Tab 2 search shortcut ('/')
+  const listingsSearchRef = useRef<HTMLInputElement | null>(null);
+
+  // #10 Pull-to-refresh touch gesture state
+  const pullStartYRef = useRef<number | null>(null);
+  const [pullOffset, setPullOffset] = useState(0);
+
+  const handleSelectTab = useCallback(
+    (nextTab: TabId) => {
+      if (nextTab === c.activeTab) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      scrollPositionsRef.current[c.activeTab] = window.scrollY;
+      c.setActiveTab(nextTab);
+      const targetY = scrollPositionsRef.current[nextTab] ?? 0;
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: 'auto' });
+      });
+    },
+    [c]
+  );
+
+  // #18 Desktop keyboard shortcuts (1-4 tabs, / search Tab 2, Ctrl/Cmd+S save simulator)
+  useEffect(() => {
+    if (c.sessionMode === 'UNAUTH') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      // Ctrl/Cmd + S to save simulator draft
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        if (
+          c.activeTab === 'simulator' &&
+          c.isDirty &&
+          !c.isSaving &&
+          !c.isOfflineReadOnly &&
+          c.bootstrap
+        ) {
+          e.preventDefault();
+          void c.executeSaveSharedState(c.bootstrap.appState.revision);
+        }
+        return;
+      }
+
+      if (isEditable || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (c.policyRadarOpen || c.settingsOpen || c.showReauthSheet) return;
+
+      if (e.key === '1') {
+        e.preventDefault();
+        handleSelectTab('briefing');
+      } else if (e.key === '2') {
+        e.preventDefault();
+        handleSelectTab('listings');
+      } else if (e.key === '3') {
+        e.preventDefault();
+        handleSelectTab('simulator');
+      } else if (e.key === '4') {
+        e.preventDefault();
+        handleSelectTab('execution');
+      } else if (e.key === '/') {
+        e.preventDefault();
+        if (c.activeTab !== 'listings') {
+          handleSelectTab('listings');
+        }
+        window.setTimeout(() => {
+          listingsSearchRef.current?.focus();
+        }, 60);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [c, handleSelectTab]);
+
+  // #2 Unread policy alerts count
+  const unreadPolicyCount = useMemo(() => {
+    if (!c.bootstrap) return 0;
+    const userHash = c.bootstrap.currentUser.userHash;
+    return c.bootstrap.policyAlerts.filter((a) => !a.acknowledgedHashes.includes(userHash)).length;
+  }, [c.bootstrap]);
+
+  // #3 Bottom tab bar badges
+  const tabBadges = useMemo(() => {
+    if (!c.bootstrap) return undefined;
+    const db = c.bootstrap.deltaBriefing;
+    const briefingUnread =
+      db.newListingsCount > 0 ||
+      db.priceDropCount > 0 ||
+      db.soldOrRemovedCount > 0 ||
+      db.newRealDealsCount > 0;
+    const urgentChecklistCount = c.bootstrap.checklist
+      .filter((item) => !item.completed && Boolean(item.dueDate))
+      .filter((item) => {
+        const diffMs = new Date(`${item.dueDate}T00:00:00+09:00`).getTime() - Date.now();
+        return diffMs <= 7 * 86_400_000;
+      }).length;
+    return {
+      briefingUnread,
+      simulatorDirty: c.isDirty,
+      executionUrgentCount: urgentChecklistCount,
+    };
+  }, [c.bootstrap, c.isDirty]);
+
+  // #10 Pull-to-refresh touch handlers
+  const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    if (c.isOfflineReadOnly || c.isRefreshing || window.scrollY > 2) {
+      pullStartYRef.current = null;
+      return;
+    }
+    pullStartYRef.current = e.touches[0].clientY;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLElement>) => {
+    if (pullStartYRef.current === null) return;
+    const delta = e.touches[0].clientY - pullStartYRef.current;
+    if (delta > 0 && window.scrollY <= 2) {
+      setPullOffset(Math.min(104, delta * 0.55));
+    } else {
+      setPullOffset(0);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (pullStartYRef.current === null) return;
+    const shouldRefresh = pullOffset >= PULL_REFRESH_THRESHOLD_PX;
+    pullStartYRef.current = null;
+    setPullOffset(0);
+    if (shouldRefresh && !c.isOfflineReadOnly && !c.isRefreshing) {
+      triggerHaptic('medium');
+      void c.handleRefreshBootstrap();
+    }
+  };
 
   return (
     <>
@@ -54,19 +241,56 @@ export default function App() {
             updatedAtKst={c.bootstrap?.appState.updatedAt ?? nowKstIso()}
             isOfflineReadOnly={c.isOfflineReadOnly}
             isDevSandbox={c.isDevSandbox}
+            isRefreshing={c.isRefreshing}
+            unreadPolicyCount={unreadPolicyCount}
             theme={theme}
+            onRefresh={() => void c.handleRefreshBootstrap()}
+            onOpenPolicyRadar={() => c.setPolicyRadarOpen(true)}
             onToggleTheme={toggleTheme}
             onOpenSettings={() => c.setSettingsOpen(true)}
           />
 
-          <OfflineIndicator />
+          <OfflineIndicator isOfflineReadOnly={c.isOfflineReadOnly} />
+
+          {/* #10 Pull-to-refresh indicator */}
+          {pullOffset > 10 && (
+            <div
+              className="flex items-center justify-center gap-1.5 overflow-hidden transition-all"
+              style={{
+                height: `${Math.round(pullOffset * 0.65)}px`,
+                color:
+                  pullOffset >= PULL_REFRESH_THRESHOLD_PX
+                    ? 'var(--apple-blue-text)'
+                    : 'var(--apple-label-tertiary)',
+                fontSize: 'var(--text-caption)',
+              }}
+              aria-hidden="true"
+            >
+              <RefreshCw
+                size={14}
+                strokeWidth={1.75}
+                style={{
+                  transform: `rotate(${Math.min(180, pullOffset * 2.2)}deg)`,
+                }}
+              />
+              <span>
+                {pullOffset >= PULL_REFRESH_THRESHOLD_PX
+                  ? '놓아서 새로고침'
+                  : '당겨서 새로고침'}
+              </span>
+            </div>
+          )}
 
           <main
-            className="mx-auto w-full max-w-[680px] px-4 pt-4"
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            onTouchCancel={handleTouchEnd}
+            className="mx-auto w-full max-w-[680px] px-4 pt-4 lg:max-w-[1040px]"
             style={{ paddingBottom: 'calc(5.25rem + env(safe-area-inset-bottom))' }}
           >
             {!c.bootstrap || !c.draftProfile || !c.draftLoanConfig ? (
-              <DashboardSkeleton />
+              <DashboardSkeleton tab={c.activeTab} />
             ) : (
               <div key={c.activeTab} className="apple-tab-panel w-full min-w-0">
                 {c.activeTab === 'briefing' ? (
@@ -77,28 +301,47 @@ export default function App() {
                     listings={c.bootstrap.listings}
                     syncStatus={c.bootstrap.syncStatus}
                     deltaBriefing={c.bootstrap.deltaBriefing}
+                    timelineDates={c.bootstrap.appState.timelineDates}
+                    briefingCheckedMeta={c.briefingCheckedMeta}
                     manualForeon59Manwon={c.manualForeon59Manwon}
                     manualForeon84Manwon={c.manualForeon84Manwon}
                     isOfflineReadOnly={c.isOfflineReadOnly}
                     onAcknowledgeBriefing={c.handleAcknowledgeBriefing}
-                    onGoToSimulator={() => c.setActiveTab('simulator')}
-                    onGoToListings={() => c.setActiveTab('listings')}
+                    onGoToSimulator={(unit) => {
+                      if (unit) c.setSimulatorInitialUnit(unit);
+                      handleSelectTab('simulator');
+                    }}
+                    onApplyToSimulator={(listing) => {
+                      c.setAppliedListing(listing);
+                      handleSelectTab('simulator');
+                      c.showToast(`대입됨: ${listing.building} ${listing.areaM2}㎡`, {
+                        severity: 'success',
+                      });
+                    }}
+                    onGoToListings={() => handleSelectTab('listings')}
+                    onGoToExecution={() => handleSelectTab('execution')}
                     onOpenPolicyRadar={() => c.setPolicyRadarOpen(true)}
+                    onNotifyToast={(msg) => c.showToast(msg, { severity: 'success' })}
                   />
                 ) : c.activeTab === 'listings' ? (
                   <Tab2Listings
                     assetProfile={c.draftProfile}
+                    loanConfig={c.draftLoanConfig}
+                    ruleConfig={c.bootstrap.ruleConfig}
                     deltaBriefing={c.bootstrap.deltaBriefing}
                     listings={c.bootstrap.listings}
                     syncStatus={c.bootstrap.syncStatus}
                     benchmarkPrices={c.bootstrap.appState.benchmarkPrices}
                     isOfflineReadOnly={c.isOfflineReadOnly}
+                    searchInputRef={listingsSearchRef}
                     onCreateListing={c.handleCreateListing}
                     onUpdateListing={c.handleUpdateListing}
                     onApplyToSimulator={(listing) => {
                       c.setAppliedListing(listing);
-                      c.setActiveTab('simulator');
-                      c.showToast(`대입됨: ${listing.building} ${listing.areaM2}㎡`);
+                      handleSelectTab('simulator');
+                      c.showToast(`대입됨: ${listing.building} ${listing.areaM2}㎡`, {
+                        severity: 'success',
+                      });
                     }}
                     onSaveBenchmarkPrices={(benchmarkPrices) =>
                       c.handleSaveAppStateSlice({ benchmarkPrices }, '비교군 벤치마크 시세 저장')
@@ -108,10 +351,13 @@ export default function App() {
                   <Tab3Simulator
                     draftProfile={c.draftProfile}
                     draftLoanConfig={c.draftLoanConfig}
+                    savedProfile={c.bootstrap.appState.assetProfile}
+                    savedLoanConfig={c.bootstrap.appState.loanConfig}
                     ruleConfig={c.bootstrap.ruleConfig}
                     listings={c.bootstrap.listings}
                     deltaBriefing={c.bootstrap.deltaBriefing}
                     appliedListing={c.appliedListing}
+                    initialUnit={c.simulatorInitialUnit}
                     manualForeon59Manwon={c.manualForeon59Manwon}
                     manualForeon84Manwon={c.manualForeon84Manwon}
                     isDirty={c.isDirty}
@@ -149,7 +395,8 @@ export default function App() {
                       );
                       c.setRevisionConflict(null);
                       c.showToast(
-                        `최신 공유값(v${c.revisionConflict.currentRevision})을 불러왔습니다.`
+                        `최신 공유값(v${c.revisionConflict.currentRevision})을 불러왔습니다.`,
+                        { severity: 'info' }
                       );
                     }}
                     onResolveConflictOverwrite={async () => {
@@ -158,6 +405,7 @@ export default function App() {
                     }}
                     onDismissConflict={() => c.setRevisionConflict(null)}
                     onOpenPolicyRadar={() => c.setPolicyRadarOpen(true)}
+                    onNotifyToast={(msg) => c.showToast(msg, { severity: 'success' })}
                   />
                 ) : (
                   <Tab4Execution
@@ -204,13 +452,22 @@ export default function App() {
                     onSaveBankConsultLogs={(bankConsultLogs) =>
                       c.handleSaveAppStateSlice({ bankConsultLogs }, '은행 지점 상담 기록 저장')
                     }
+                    onApplyBankQuote={(ratePct, rateType, bankName) => {
+                      c.handleApplyBankQuote(ratePct, rateType, bankName);
+                      handleSelectTab('simulator');
+                    }}
+                    onShowToast={c.showToast}
                   />
                 )}
               </div>
             )}
           </main>
 
-          <BottomTabBar activeTab={c.activeTab} onSelectTab={c.setActiveTab} />
+          <BottomTabBar
+            activeTab={c.activeTab}
+            badges={tabBadges}
+            onSelectTab={handleSelectTab}
+          />
 
           {c.bootstrap && (
             <PolicyRadarSheet
@@ -220,6 +477,12 @@ export default function App() {
               ruleConfig={c.bootstrap.ruleConfig}
               ruleHistory={c.bootstrap.ruleHistory}
               policyAlerts={c.bootstrap.policyAlerts}
+              assetProfile={c.draftProfile ?? c.bootstrap.appState.assetProfile}
+              loanConfig={c.draftLoanConfig ?? c.bootstrap.appState.loanConfig}
+              listings={c.bootstrap.listings}
+              deltaBriefing={c.bootstrap.deltaBriefing}
+              manualForeon59Manwon={c.manualForeon59Manwon}
+              manualForeon84Manwon={c.manualForeon84Manwon}
               isOfflineReadOnly={c.isOfflineReadOnly}
               onAckAlert={c.handleAckPolicyAlert}
               onAckAllAlerts={c.handleAckAllPolicyAlerts}
@@ -242,7 +505,10 @@ export default function App() {
                   true
                 )
               }
-              onCacheStateChanged={(msg) => c.showToast(msg)}
+              onCacheStateChanged={(msg) => c.showToast(msg, { severity: 'info' })}
+              onRestoreAppState={async (patch, msg) => {
+                await c.handleSaveAppStateSlice(patch, msg, true);
+              }}
             />
           )}
 
@@ -251,36 +517,24 @@ export default function App() {
             onReauthenticated={c.handleReauthenticated}
             onCancel={() => {
               c.setShowReauthSheet(false);
-              c.showToast('편집 상태와 오프라인 캐시가 메모리에 보존되었습니다.');
+              c.showToast('편집 상태와 오프라인 캐시가 메모리에 보존되었습니다.', {
+                severity: 'info',
+              });
             }}
             onFullLogout={() =>
               c.wipeAllLocalData('로그아웃되었습니다. 모든 로컬 데이터를 영구 파기했습니다.')
             }
           />
 
-          <div
-            aria-live="polite"
-            aria-atomic="true"
-            className="pointer-events-none fixed left-4 right-4 z-40 flex justify-center"
-            style={{
-              bottom:
-                c.activeTab === 'simulator' && c.isDirty
-                  ? 'calc(8.25rem + env(safe-area-inset-bottom))'
-                  : 'calc(4.75rem + env(safe-area-inset-bottom))',
-            }}
-          >
-            {c.toastMessage && (
-              <div
-                className="rounded-full px-4 py-2 font-medium text-white shadow-lg"
-                style={{
-                  background: 'rgba(28, 28, 30, 0.92)',
-                  fontSize: 'var(--text-caption)',
-                }}
-              >
-                {c.toastMessage}
-              </div>
-            )}
-          </div>
+          <ToastHost
+            toast={c.toast}
+            onDismiss={c.dismissToast}
+            bottomOffset={
+              c.activeTab === 'simulator' && c.isDirty
+                ? 'calc(8.25rem + env(safe-area-inset-bottom))'
+                : 'calc(4.75rem + env(safe-area-inset-bottom))'
+            }
+          />
         </div>
       )}
     </>

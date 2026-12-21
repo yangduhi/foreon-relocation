@@ -66,6 +66,52 @@ export function formatKstShort(kstIso: string): string {
   return `${kstIso.slice(5, 7)}/${kstIso.slice(8, 10)} ${kstIso.slice(11, 16)}`;
 }
 
+/**
+ * KST ISO 타임스탬프를 현재 시각 기준 상대 표기로 변환 (예: "방금", "3분 전", "2시간 전", "03/15")
+ */
+export function formatRelativeKst(kstIso: string | null | undefined, clock: ClockPort = systemClock): string {
+  if (!kstIso) return '-';
+  const ts = Date.parse(kstIso);
+  if (!Number.isFinite(ts)) return formatKstShort(kstIso);
+  const diffSec = Math.floor((clock.nowMs() - ts) / 1000);
+  if (diffSec < 45) return '방금';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}분 전`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour}시간 전`;
+  const diffDay = Math.floor(diffHour / 24);
+  if (diffDay < 7) return `${diffDay}일 전`;
+  return formatKstShort(kstIso);
+}
+
+/**
+ * 클립보드 텍스트 복사 (navigator.clipboard 미지원 시 textarea 폴백)
+ */
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // 폴백으로 진행
+  }
+  try {
+    const el = document.createElement('textarea');
+    el.value = text;
+    el.setAttribute('readonly', '');
+    el.style.position = 'fixed';
+    el.style.opacity = '0';
+    document.body.appendChild(el);
+    el.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(el);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 // 내부 enum -> 사용자 한글 라벨 매퍼 (직노출 금지)
 export function getSyncStatusLabel(status: SyncHealthStatus): string {
   switch (status) {

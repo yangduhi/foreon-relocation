@@ -8,15 +8,24 @@ import {
   RotateCcw,
   ShieldAlert,
 } from 'lucide-react';
-import { RULE_SOURCE_MATRIX } from '../engine/taxAndLoanEngine';
+import {
+  evaluateUpgradeAffordability,
+  RULE_SOURCE_MATRIX,
+} from '../engine/taxAndLoanEngine';
 import type {
+  AssetProfile,
   CurrentUserInfo,
+  DeltaBriefingSummary,
+  ListingItem,
+  LoanSimulationConfig,
   PolicyAlert,
   PolicyDomain,
   PolicyImpact,
   RuleConfig,
 } from '../types/domain';
-import { formatKstShort, sanitizeExternalUrl } from '../utils/format';
+import { resolveBaselinePrices } from '../utils/baselinePrices';
+import { formatCompactEok, formatKstShort, formatSignedManwon, sanitizeExternalUrl } from '../utils/format';
+import { AppleSelectMenu } from './shared/AppleSelectMenu';
 import { SheetDialog } from './shared/SheetDialog';
 
 interface PolicyRadarSheetProps {
@@ -26,6 +35,12 @@ interface PolicyRadarSheetProps {
   ruleConfig: RuleConfig;
   ruleHistory: RuleConfig[];
   policyAlerts: PolicyAlert[];
+  assetProfile?: AssetProfile;
+  loanConfig?: LoanSimulationConfig;
+  listings?: ListingItem[];
+  deltaBriefing?: DeltaBriefingSummary;
+  manualForeon59Manwon?: number;
+  manualForeon84Manwon?: number;
   isOfflineReadOnly: boolean;
   onAckAlert: (alertId: string) => Promise<void>;
   onAckAllAlerts: () => Promise<void>;
@@ -101,6 +116,12 @@ export function PolicyRadarSheet({
   ruleConfig,
   ruleHistory,
   policyAlerts,
+  assetProfile,
+  loanConfig,
+  listings = [],
+  deltaBriefing,
+  manualForeon59Manwon,
+  manualForeon84Manwon,
   isOfflineReadOnly,
   onAckAlert,
   onAckAllAlerts,
@@ -134,6 +155,86 @@ export function PolicyRadarSheet({
       policyAlerts.filter((a) => !a.acknowledgedHashes.includes(currentUser.userHash)).length,
     [policyAlerts, currentUser.userHash]
   );
+
+  // #64 Live household affordability impact preview for pendingPatch
+  const impactPreview = useMemo(() => {
+    if (!pendingPatch || !assetProfile || !loanConfig || !deltaBriefing) return null;
+    const nextRule: RuleConfig = { ...ruleConfig, ...pendingPatch.patch };
+    const baselines = resolveBaselinePrices({
+      assetProfile,
+      listings,
+      deltaBriefing,
+      manualForeon59Manwon,
+      manualForeon84Manwon,
+    });
+    const evalPair = (unit: 'FOREON_59' | 'FOREON_84', targetPriceManwon: number) => {
+      const areaM2 = unit === 'FOREON_59' ? 59.9 : 84.9;
+      const interiorReserve =
+        unit === 'FOREON_59'
+          ? assetProfile.interiorReserve59Manwon
+          : assetProfile.interiorReserve84Manwon;
+      const common = {
+        godeokSellPriceManwon: baselines.godeokSellManwon,
+        existingMortgageManwon: assetProfile.existingMortgageManwon,
+        houseAcquisitionManwon: assetProfile.houseAcquisitionManwon,
+        houseHoldYears: assetProfile.houseHoldYears,
+        houseResideYears: assetProfile.houseResideYears,
+        plannedSellYear: assetProfile.plannedSellYear,
+        jointOwnershipRatio: assetProfile.jointOwnershipRatio,
+        cashManwon: assetProfile.cashManwon,
+        overseasStockEvalManwon: assetProfile.overseasStockEvalManwon,
+        overseasStockCostManwon: assetProfile.overseasStockCostManwon,
+        overseasStockSplitAccounts: assetProfile.overseasStockSplitAccounts,
+        overseasStockSplitYears: assetProfile.overseasStockSplitYears,
+        targetBuyPriceManwon: targetPriceManwon,
+        targetKbAssessedPriceManwon: targetPriceManwon,
+        targetExclusiveAreaM2: areaM2,
+        targetOccupancyStatus: 'VACANT' as const,
+        customSellBrokerageRatePct: assetProfile.customSellBrokerageRatePct,
+        customBuyBrokerageRatePct: assetProfile.customBuyBrokerageRatePct,
+        registrationReserveManwon: assetProfile.registrationReserveManwon,
+        movingAndStorageManwon: assetProfile.movingAndStorageManwon,
+        interiorReserveManwon: interiorReserve,
+        husbandIncomeManwon: assetProfile.husbandIncomeManwon,
+        wifeIncomeManwon: assetProfile.wifeIncomeManwon,
+        husbandPlannedCreditManwon: assetProfile.husbandPlannedCreditManwon,
+        wifePlannedCreditManwon: assetProfile.wifePlannedCreditManwon,
+        mortgageRatePct: loanConfig.mortgageRatePct,
+        interestType: loanConfig.interestType,
+        creditRatePct: loanConfig.creditRatePct,
+        creditType: loanConfig.creditType,
+      };
+      const before = evaluateUpgradeAffordability({ ...common, config: ruleConfig });
+      const after = evaluateUpgradeAffordability({ ...common, config: nextRule });
+      return {
+        unit,
+        label: unit === 'FOREON_59' ? '포레온 59㎡' : '포레온 84㎡',
+        beforeSurplus: before.surplusOrShortfallManwon,
+        afterSurplus: after.surplusOrShortfallManwon,
+        surplusDelta: after.surplusOrShortfallManwon - before.surplusOrShortfallManwon,
+        beforeLoan: before.optimalBorrowerStrategy.totalLoanCapacityManwon,
+        afterLoan: after.optimalBorrowerStrategy.totalLoanCapacityManwon,
+        loanDelta:
+          after.optimalBorrowerStrategy.totalLoanCapacityManwon -
+          before.optimalBorrowerStrategy.totalLoanCapacityManwon,
+        beforePass: before.verdict !== 'FAIL',
+        afterPass: after.verdict !== 'FAIL',
+      };
+    };
+    return [
+      evalPair('FOREON_59', baselines.foreon59BuyManwon),
+      evalPair('FOREON_84', baselines.foreon84BuyManwon),
+    ];
+  }, [
+    pendingPatch,
+    assetProfile,
+    loanConfig,
+    ruleConfig,
+    listings,
+    deltaBriefing,
+    manualForeon59Manwon,
+    manualForeon84Manwon,
+  ]);
 
   const handleAck = async (id: string) => {
     setAckingId(id);
@@ -185,6 +286,17 @@ export function PolicyRadarSheet({
       )
     : [];
 
+  const domainOptions = useMemo(
+    () => [
+      { value: 'ALL' as const, label: '모든 분야' },
+      ...(Object.keys(DOMAIN_LABEL) as PolicyDomain[]).map((d) => ({
+        value: d,
+        label: DOMAIN_LABEL[d],
+      })),
+    ],
+    []
+  );
+
   return (
     <SheetDialog open={open} title="정책·세법" onClose={onClose} fullHeight>
       <div className="flex flex-col gap-4 pb-6">
@@ -205,7 +317,10 @@ export function PolicyRadarSheet({
               minHeight: '2.125rem',
               fontSize: 'var(--text-subhead)',
               background: activeTab === 'alerts' ? 'var(--apple-bg-secondary)' : 'transparent',
-              color: activeTab === 'alerts' ? 'var(--apple-label-primary)' : 'var(--apple-label-secondary)',
+              color:
+                activeTab === 'alerts'
+                  ? 'var(--apple-label-primary)'
+                  : 'var(--apple-label-secondary)',
               boxShadow: activeTab === 'alerts' ? 'var(--shadow-card)' : 'none',
             }}
           >
@@ -221,7 +336,10 @@ export function PolicyRadarSheet({
               minHeight: '2.125rem',
               fontSize: 'var(--text-subhead)',
               background: activeTab === 'rules' ? 'var(--apple-bg-secondary)' : 'transparent',
-              color: activeTab === 'rules' ? 'var(--apple-label-primary)' : 'var(--apple-label-secondary)',
+              color:
+                activeTab === 'rules'
+                  ? 'var(--apple-label-primary)'
+                  : 'var(--apple-label-secondary)',
               boxShadow: activeTab === 'rules' ? 'var(--shadow-card)' : 'none',
             }}
           >
@@ -229,7 +347,7 @@ export function PolicyRadarSheet({
           </button>
         </div>
 
-        {/* Confirm patch panel */}
+        {/* Confirm patch panel with #64 live household impact preview */}
         {pendingPatch && (
           <div
             role="region"
@@ -251,7 +369,11 @@ export function PolicyRadarSheet({
                 </p>
                 <p
                   className="numeric m-0 mt-0.5"
-                  style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)', textAlign: 'left' }}
+                  style={{
+                    fontSize: 'var(--text-caption)',
+                    color: 'var(--apple-label-secondary)',
+                    textAlign: 'left',
+                  }}
                 >
                   {ruleConfig.version} → {pendingPatch.nextVersion}
                 </p>
@@ -262,7 +384,14 @@ export function PolicyRadarSheet({
               <tbody>
                 {pendingDiffKeys.length === 0 ? (
                   <tr>
-                    <td colSpan={3} className="py-2 text-center" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}>
+                    <td
+                      colSpan={3}
+                      className="py-2 text-center"
+                      style={{
+                        fontSize: 'var(--text-caption)',
+                        color: 'var(--apple-label-secondary)',
+                      }}
+                    >
                       변경 없음
                     </td>
                   </tr>
@@ -270,15 +399,33 @@ export function PolicyRadarSheet({
                   pendingDiffKeys.map((key, idx) => (
                     <tr
                       key={key}
-                      style={{ borderTop: idx === 0 ? 'none' : '1px solid var(--apple-separator)' }}
+                      style={{
+                        borderTop: idx === 0 ? 'none' : '1px solid var(--apple-separator)',
+                      }}
                     >
-                      <th scope="row" className="py-1.5 text-left font-medium" style={{ fontSize: 'var(--text-caption)' }}>
+                      <th
+                        scope="row"
+                        className="py-1.5 text-left font-medium"
+                        style={{ fontSize: 'var(--text-caption)' }}
+                      >
                         {RULE_FIELD_LABELS[key] ?? key}
                       </th>
-                      <td className="numeric py-1.5 text-right" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
+                      <td
+                        className="numeric py-1.5 text-right"
+                        style={{
+                          fontSize: 'var(--text-caption)',
+                          color: 'var(--apple-label-tertiary)',
+                        }}
+                      >
                         {formatRuleValue(ruleConfig[key])}
                       </td>
-                      <td className="numeric py-1.5 pl-2 text-right font-semibold" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-blue-text)' }}>
+                      <td
+                        className="numeric py-1.5 pl-2 text-right font-semibold"
+                        style={{
+                          fontSize: 'var(--text-caption)',
+                          color: 'var(--apple-blue-text)',
+                        }}
+                      >
                         {formatRuleValue(pendingPatch.patch[key])}
                       </td>
                     </tr>
@@ -286,6 +433,95 @@ export function PolicyRadarSheet({
                 )}
               </tbody>
             </table>
+
+            {/* #64 Household 59㎡ / 84㎡ Impact Preview */}
+            {impactPreview && (
+              <div
+                className="flex flex-col gap-1.5 rounded-[0.625rem] p-3"
+                style={{ background: 'var(--apple-bg-tertiary)' }}
+              >
+                <span
+                  className="font-semibold"
+                  style={{
+                    fontSize: 'var(--text-caption)',
+                    color: 'var(--apple-label-secondary)',
+                  }}
+                >
+                  우리 집 갈아타기 영향 미리보기
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  {impactPreview.map((row) => {
+                    const deltaColor =
+                      row.surplusDelta > 0
+                        ? 'var(--apple-green-text)'
+                        : row.surplusDelta < 0
+                          ? 'var(--apple-red-text)'
+                          : 'var(--apple-label-secondary)';
+                    return (
+                      <div
+                        key={row.unit}
+                        className="flex flex-col gap-0.5 rounded-[0.5rem] px-2.5 py-2"
+                        style={{ background: 'var(--apple-bg-secondary)' }}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span
+                            className="font-semibold"
+                            style={{ fontSize: 'var(--text-caption)' }}
+                          >
+                            {row.label}
+                          </span>
+                          <span
+                            className="font-semibold"
+                            style={{
+                              fontSize: '0.6875rem',
+                              color: row.afterPass
+                                ? 'var(--apple-green-text)'
+                                : 'var(--apple-red-text)',
+                            }}
+                          >
+                            {row.afterPass ? '가능' : '부족'}
+                          </span>
+                        </div>
+                        <span
+                          className="numeric font-bold"
+                          style={{
+                            fontSize: 'var(--text-subhead)',
+                            color: deltaColor,
+                            textAlign: 'left',
+                          }}
+                        >
+                          {row.surplusDelta === 0
+                            ? '변동 없음'
+                            : formatSignedManwon(row.surplusDelta)}
+                        </span>
+                        <span
+                          className="numeric"
+                          style={{
+                            fontSize: '0.6875rem',
+                            color: 'var(--apple-label-tertiary)',
+                            textAlign: 'left',
+                          }}
+                        >
+                          {formatCompactEok(row.beforeSurplus)} → {formatCompactEok(row.afterSurplus)}
+                        </span>
+                        {row.loanDelta !== 0 && (
+                          <span
+                            className="numeric"
+                            style={{
+                              fontSize: '0.6875rem',
+                              color: 'var(--apple-label-secondary)',
+                              textAlign: 'left',
+                            }}
+                          >
+                            대출 {formatSignedManwon(row.loanDelta)}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -340,7 +576,9 @@ export function PolicyRadarSheet({
                         minHeight: '2rem',
                         fontSize: 'var(--text-caption)',
                         background: active ? 'var(--apple-bg-secondary)' : 'transparent',
-                        color: active ? 'var(--apple-label-primary)' : 'var(--apple-label-secondary)',
+                        color: active
+                          ? 'var(--apple-label-primary)'
+                          : 'var(--apple-label-secondary)',
                       }}
                     >
                       {item.label}
@@ -350,27 +588,25 @@ export function PolicyRadarSheet({
               </div>
 
               <div className="flex items-center gap-2">
-                <select
-                  aria-label="분야 필터"
-                  value={domainFilter}
-                  onChange={(e) => setDomainFilter(e.target.value as 'ALL' | PolicyDomain)}
-                  className="apple-input flex-1 px-2.5"
-                  style={{ minHeight: '2.5rem', fontSize: 'var(--text-caption)' }}
-                >
-                  <option value="ALL">모든 분야</option>
-                  {(Object.keys(DOMAIN_LABEL) as PolicyDomain[]).map((d) => (
-                    <option key={d} value={d}>
-                      {DOMAIN_LABEL[d]}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex-1">
+                  <AppleSelectMenu
+                    ariaLabel="분야 필터"
+                    value={domainFilter}
+                    options={domainOptions}
+                    onChange={(v) => setDomainFilter(v)}
+                  />
+                </div>
 
                 <button
                   type="button"
                   disabled={isOfflineReadOnly || unreadCount === 0 || ackingAll}
                   onClick={() => void handleAckAll()}
                   className="apple-btn-secondary apple-pressable flex shrink-0 items-center gap-1 px-3"
-                  style={{ minHeight: 'var(--touch-min)', fontSize: 'var(--text-caption)', whiteSpace: 'nowrap' }}
+                  style={{
+                    minHeight: 'var(--touch-min)',
+                    fontSize: 'var(--text-caption)',
+                    whiteSpace: 'nowrap',
+                  }}
                 >
                   <CheckCheck size={14} strokeWidth={1.5} aria-hidden="true" />
                   <span>전체 읽음</span>
@@ -403,7 +639,10 @@ export function PolicyRadarSheet({
                       {/* Unboxed metadata line — zero pills */}
                       <div
                         className="flex flex-wrap items-center gap-1.5"
-                        style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}
+                        style={{
+                          fontSize: 'var(--text-caption)',
+                          color: 'var(--apple-label-tertiary)',
+                        }}
                       >
                         <span className="font-semibold" style={{ color: impactMeta.colorVar }}>
                           {impactMeta.label}
@@ -439,7 +678,10 @@ export function PolicyRadarSheet({
 
                       <ul
                         className="m-0 flex list-none flex-col gap-1 p-0"
-                        style={{ fontSize: 'var(--text-subhead)', color: 'var(--apple-label-primary)' }}
+                        style={{
+                          fontSize: 'var(--text-subhead)',
+                          color: 'var(--apple-label-primary)',
+                        }}
                       >
                         {alert.summaryBullets.slice(0, 3).map((bullet, idx) => (
                           <li key={idx}>· {bullet}</li>
@@ -459,21 +701,43 @@ export function PolicyRadarSheet({
                       )}
 
                       {hasPatch && patchKeys.length > 0 && (
-                        <div className="pt-2" style={{ borderTop: '1px solid var(--apple-separator)' }}>
+                        <div
+                          className="pt-2"
+                          style={{ borderTop: '1px solid var(--apple-separator)' }}
+                        >
                           <table className="apple-table mb-2" aria-label="제안 변경값">
                             <tbody>
                               {patchKeys.map((k, i) => (
                                 <tr
                                   key={k}
-                                  style={{ borderTop: i === 0 ? 'none' : '1px solid var(--apple-separator)' }}
+                                  style={{
+                                    borderTop:
+                                      i === 0 ? 'none' : '1px solid var(--apple-separator)',
+                                  }}
                                 >
-                                  <th scope="row" className="py-1.5 text-left font-medium" style={{ fontSize: 'var(--text-caption)' }}>
+                                  <th
+                                    scope="row"
+                                    className="py-1.5 text-left font-medium"
+                                    style={{ fontSize: 'var(--text-caption)' }}
+                                  >
                                     {RULE_FIELD_LABELS[k] ?? k}
                                   </th>
-                                  <td className="numeric py-1.5 text-right" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
+                                  <td
+                                    className="numeric py-1.5 text-right"
+                                    style={{
+                                      fontSize: 'var(--text-caption)',
+                                      color: 'var(--apple-label-tertiary)',
+                                    }}
+                                  >
                                     {formatRuleValue(ruleConfig[k])} →
                                   </td>
-                                  <td className="numeric py-1.5 pl-1.5 text-right font-semibold" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-blue-text)' }}>
+                                  <td
+                                    className="numeric py-1.5 pl-1.5 text-right font-semibold"
+                                    style={{
+                                      fontSize: 'var(--text-caption)',
+                                      color: 'var(--apple-blue-text)',
+                                    }}
+                                  >
                                     {formatRuleValue(alert.suggestedRulePatch![k])}
                                   </td>
                                 </tr>
@@ -494,7 +758,9 @@ export function PolicyRadarSheet({
                             className="apple-btn-primary apple-pressable w-full"
                             style={{ minHeight: '2.5rem', fontSize: 'var(--text-caption)' }}
                           >
-                            {alert.appliedVersion ? `반영됨 (${alert.appliedVersion})` : '기준값 반영 검토'}
+                            {alert.appliedVersion
+                              ? `반영됨 (${alert.appliedVersion})`
+                              : '기준값 반영 검토 · 영향 미리보기'}
                           </button>
                         </div>
                       )}
@@ -515,7 +781,12 @@ export function PolicyRadarSheet({
                             <ExternalLink size={12} strokeWidth={1.5} aria-hidden="true" />
                           </a>
                         ) : (
-                          <span style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
+                          <span
+                            style={{
+                              fontSize: 'var(--text-caption)',
+                              color: 'var(--apple-label-tertiary)',
+                            }}
+                          >
                             링크 없음
                           </span>
                         )}
@@ -545,7 +816,14 @@ export function PolicyRadarSheet({
           </>
         ) : (
           <div className="flex flex-col gap-3">
-            <p className="numeric m-0 px-1" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)', textAlign: 'left' }}>
+            <p
+              className="numeric m-0 px-1"
+              style={{
+                fontSize: 'var(--text-caption)',
+                color: 'var(--apple-label-secondary)',
+                textAlign: 'left',
+              }}
+            >
               {ruleConfig.version} · 시행 {ruleConfig.effectiveDate}
             </p>
 
@@ -568,11 +846,20 @@ export function PolicyRadarSheet({
                       <span className="font-medium" style={{ fontSize: 'var(--text-subhead)' }}>
                         {meta.label}
                       </span>
-                      <span className="shrink-0 font-medium" style={{ fontSize: 'var(--text-caption)', color: statusColor }}>
+                      <span
+                        className="shrink-0 font-medium"
+                        style={{ fontSize: 'var(--text-caption)', color: statusColor }}
+                      >
                         {meta.statusLabel}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
+                    <div
+                      className="flex items-center justify-between gap-2"
+                      style={{
+                        fontSize: 'var(--text-caption)',
+                        color: 'var(--apple-label-tertiary)',
+                      }}
+                    >
                       <span className="truncate">{meta.defaultDisplay}</span>
                       {safeHref && (
                         <a
@@ -604,21 +891,46 @@ export function PolicyRadarSheet({
                   버전 이력
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="numeric" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
+                  <span
+                    className="numeric"
+                    style={{
+                      fontSize: 'var(--text-caption)',
+                      color: 'var(--apple-label-tertiary)',
+                    }}
+                  >
                     {ruleHistory.length}건
                   </span>
                   {historyOpen ? (
-                    <ChevronUp size={16} strokeWidth={1.75} style={{ color: 'var(--apple-label-tertiary)' }} aria-hidden="true" />
+                    <ChevronUp
+                      size={16}
+                      strokeWidth={1.75}
+                      style={{ color: 'var(--apple-label-tertiary)' }}
+                      aria-hidden="true"
+                    />
                   ) : (
-                    <ChevronDown size={16} strokeWidth={1.75} style={{ color: 'var(--apple-label-tertiary)' }} aria-hidden="true" />
+                    <ChevronDown
+                      size={16}
+                      strokeWidth={1.75}
+                      style={{ color: 'var(--apple-label-tertiary)' }}
+                      aria-hidden="true"
+                    />
                   )}
                 </span>
               </button>
 
               {historyOpen && (
-                <div className="px-4 pb-3" style={{ borderTop: '1px solid var(--apple-separator)' }}>
+                <div
+                  className="px-4 pb-3"
+                  style={{ borderTop: '1px solid var(--apple-separator)' }}
+                >
                   {ruleHistory.length === 0 ? (
-                    <p className="m-0 py-3" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
+                    <p
+                      className="m-0 py-3"
+                      style={{
+                        fontSize: 'var(--text-caption)',
+                        color: 'var(--apple-label-tertiary)',
+                      }}
+                    >
                       이전 이력이 없습니다.
                     </p>
                   ) : (
@@ -630,15 +942,24 @@ export function PolicyRadarSheet({
                           <li
                             key={`${item.version}-${idx}`}
                             className="flex items-center justify-between gap-2 py-2.5"
-                            style={{ borderTop: idx === 0 ? 'none' : '1px solid var(--apple-separator)' }}
+                            style={{
+                              borderTop: idx === 0 ? 'none' : '1px solid var(--apple-separator)',
+                            }}
                           >
                             <div className="min-w-0">
-                              <p className="m-0 font-semibold" style={{ fontSize: 'var(--text-subhead)' }}>
+                              <p
+                                className="m-0 font-semibold"
+                                style={{ fontSize: 'var(--text-subhead)' }}
+                              >
                                 {item.version}
                               </p>
                               <p
                                 className="numeric m-0"
-                                style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)', textAlign: 'left' }}
+                                style={{
+                                  fontSize: 'var(--text-caption)',
+                                  color: 'var(--apple-label-tertiary)',
+                                  textAlign: 'left',
+                                }}
                               >
                                 {formatKstShort(item.updatedAt)} · 차이 {diffCount}건
                               </p>
@@ -654,7 +975,10 @@ export function PolicyRadarSheet({
                                 })
                               }
                               className="apple-btn-secondary apple-pressable flex shrink-0 items-center gap-1 px-3"
-                              style={{ minHeight: 'var(--touch-min)', fontSize: 'var(--text-caption)' }}
+                              style={{
+                                minHeight: 'var(--touch-min)',
+                                fontSize: 'var(--text-caption)',
+                              }}
                             >
                               <RotateCcw size={13} strokeWidth={1.5} aria-hidden="true" />
                               복원

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Wrench } from 'lucide-react';
+import { AlertTriangle, Delete, Wrench } from 'lucide-react';
 import {
   GOOGLE_CLIENT_ID,
   IS_DEV_SANDBOX_ALLOWED,
@@ -13,6 +13,7 @@ import {
   hasEncryptedOfflineCache,
 } from '../services/secureOfflineCache';
 import { formatKstShort } from '../utils/format';
+import { triggerHaptic } from '../utils/haptics';
 import {
   buildExternalBrowserUrl,
   shouldShowExternalBrowserFallback,
@@ -33,10 +34,6 @@ interface LoginGateProps {
 
 const LOGIN_BG_SRC = '/assets/aistudio/image_d72d8bf0.png';
 
-/**
- * Official OLYMPIC PARK FOREON BI traced from user-provided official mark (pure #FFFFFF inline SVG).
- * Pointed-oval monogram with curved rising F/park stem + FOREON + OLYMPIC PARK wordmark.
- */
 function ForeonWordmarkSvg() {
   return (
     <svg
@@ -49,7 +46,6 @@ function ForeonWordmarkSvg() {
       aria-label="OLYMPIC PARK FOREON"
       className="block h-auto w-[min(248px,66vw)] select-none"
     >
-      {/* Official pointed-oval emblem (outer contour + rising stem + sweeping right branch) */}
       <path
         fill="#FFFFFF"
         fillRule="evenodd"
@@ -75,15 +71,14 @@ function ForeonWordmarkSvg() {
            C180 43, 181 47, 182 50
            C174 52, 167 57, 163 63 Z"
       />
-
-      {/* FOREON architectural wordmark */}
       <text
         x="160"
         y="156"
         textAnchor="middle"
         fill="#FFFFFF"
         style={{
-          fontFamily: '"Pretendard Variable", Pretendard, "Avenir Next", -apple-system, BlinkMacSystemFont, sans-serif',
+          fontFamily:
+            '"Pretendard Variable", Pretendard, "Avenir Next", -apple-system, BlinkMacSystemFont, sans-serif',
           fontSize: '42px',
           fontWeight: 500,
           letterSpacing: '0.2em',
@@ -92,15 +87,14 @@ function ForeonWordmarkSvg() {
       >
         FOREON
       </text>
-
-      {/* OLYMPIC PARK subtitle */}
       <text
         x="160"
         y="185"
         textAnchor="middle"
         fill="rgba(255, 255, 255, 0.90)"
         style={{
-          fontFamily: '"Pretendard Variable", Pretendard, "Avenir Next", -apple-system, BlinkMacSystemFont, sans-serif',
+          fontFamily:
+            '"Pretendard Variable", Pretendard, "Avenir Next", -apple-system, BlinkMacSystemFont, sans-serif',
           fontSize: '15px',
           fontWeight: 400,
           letterSpacing: '0.32em',
@@ -136,6 +130,8 @@ function GoogleGIcon() {
   );
 }
 
+const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'CLEAR', '0', 'BACK'] as const;
+
 export function LoginGate({
   onGoogleCredential,
   onUnlockWithPin,
@@ -153,6 +149,7 @@ export function LoginGate({
   const tapTimestampsRef = useRef<number[]>([]);
 
   const [bgFailed, setBgFailed] = useState(false);
+  const [bgLoaded, setBgLoaded] = useState(false);
   const [gisUnavailable, setGisUnavailable] = useState(false);
   const [isPressed, setIsPressed] = useState(false);
   const [hoverSheen, setHoverSheen] = useState(false);
@@ -165,7 +162,6 @@ export function LoginGate({
   const [showInAppFallback] = useState<boolean>(() => shouldShowExternalBrowserFallback());
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  // Hidden diagnostics trigger: ?diag=1 or 3 consecutive taps on BI logo
   const [diagOpen, setDiagOpen] = useState(() => {
     try {
       return new URLSearchParams(window.location.search).get('diag') === '1';
@@ -191,7 +187,6 @@ export function LoginGate({
     );
   }, [autoLoginEnabled, onGoogleCredential]);
 
-  // Nielsen 3-tier response time + labor illusion stage text during login
   useEffect(() => {
     if (!authLoading) {
       setAuthElapsedSec(0);
@@ -204,7 +199,7 @@ export function LoginGate({
     return () => window.clearInterval(id);
   }, [authLoading]);
 
-  // Dual-layer desktop-only parallax: bg opposite ±6px, button ±2px
+  // Dual-layer desktop-only parallax
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
@@ -250,7 +245,6 @@ export function LoginGate({
 
   const handleButtonPointerEnter = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== 'mouse') return;
-    // Replay diagonal glass sheen on every hover
     setHoverSheen(false);
     window.requestAnimationFrame(() => {
       setHoverSheen(true);
@@ -301,7 +295,9 @@ export function LoginGate({
               <span className="font-medium">VITE_WORKER_BASE_URL</span>
               <span
                 className="font-semibold"
-                style={{ color: WORKER_BASE_URL ? 'var(--apple-green-text)' : 'var(--apple-red-text)' }}
+                style={{
+                  color: WORKER_BASE_URL ? 'var(--apple-green-text)' : 'var(--apple-red-text)',
+                }}
               >
                 {WORKER_BASE_URL ? '설정됨' : '누락'}
               </span>
@@ -313,7 +309,9 @@ export function LoginGate({
               <span className="font-medium">VITE_GOOGLE_CLIENT_ID</span>
               <span
                 className="font-semibold"
-                style={{ color: GOOGLE_CLIENT_ID ? 'var(--apple-green-text)' : 'var(--apple-red-text)' }}
+                style={{
+                  color: GOOGLE_CLIENT_ID ? 'var(--apple-green-text)' : 'var(--apple-red-text)',
+                }}
               >
                 {GOOGLE_CLIENT_ID ? '설정됨' : '누락'}
               </span>
@@ -335,13 +333,31 @@ export function LoginGate({
     const result = await onUnlockWithPin(pin);
     setUnlocking(false);
     if (!result.ok) {
+      triggerHaptic('warning');
       setPin('');
       setPinError(result.message ?? 'PIN이 일치하지 않습니다. 다시 입력해 주세요.');
       if (result.wiped) {
         setHasCache(false);
         setPinSheetOpen(false);
       }
+    } else {
+      triggerHaptic('success');
     }
+  };
+
+  const handleKeypadPress = (key: (typeof KEYPAD_KEYS)[number]) => {
+    if (unlocking) return;
+    triggerHaptic('light');
+    if (pinError) setPinError(null);
+    if (key === 'CLEAR') {
+      setPin('');
+      return;
+    }
+    if (key === 'BACK') {
+      setPin((prev) => prev.slice(0, -1));
+      return;
+    }
+    setPin((prev) => (prev.length < 6 ? prev + key : prev));
   };
 
   return (
@@ -349,7 +365,7 @@ export function LoginGate({
       className={`foreon-login-root${isExiting ? ' is-exiting' : ''}`}
       aria-busy={authLoading}
     >
-      {/* Fullscreen Aerial Night Background with Desktop Parallax (±6px opposite) */}
+      {/* #66 Smooth fade-in blur placeholder on background image */}
       <div ref={bgParallaxRef} className="foreon-login-parallax" aria-hidden="true">
         {!bgFailed && (
           <img
@@ -358,15 +374,19 @@ export function LoginGate({
             className="foreon-login-bg-img"
             decoding="async"
             fetchPriority="high"
+            onLoad={() => setBgLoaded(true)}
             onError={() => setBgFailed(true)}
+            style={{
+              opacity: bgLoaded ? 1 : 0,
+              filter: bgLoaded ? 'blur(0px)' : 'blur(12px)',
+              transition: 'opacity 420ms ease-out, filter 420ms ease-out',
+            }}
           />
         )}
       </div>
 
-      {/* Top/Bottom Vignette for High-Contrast Readability */}
       <div className="foreon-login-vignette" aria-hidden="true" />
 
-      {/* (1) Top-Center Pure White Official OLYMPIC PARK FOREON BI (3-tap opens hidden diagnostics modal) */}
       <div className="foreon-login-bi-wrap">
         <button
           type="button"
@@ -378,7 +398,6 @@ export function LoginGate({
         </button>
       </div>
 
-      {/* (2) Bottom Thumb-Zone iOS 26 Liquid Glass Capsule Button (±2px parallax) */}
       <div className="foreon-login-bottom">
         {authErrorMessage && (
           <p role="alert" className="foreon-login-error m-0">
@@ -417,7 +436,6 @@ export function LoginGate({
                   : 'Google로 계속하기'}
             </span>
 
-            {/* Transparent Official Google GIS Overlay preserving OAuth security & click handling */}
             {!gisUnavailable && (
               <div
                 ref={gisContainerRef}
@@ -428,10 +446,13 @@ export function LoginGate({
           </div>
         </div>
 
-        {/* 10s+ Timeout Progress + Cancel (Nielsen 3-tier response time) */}
         {authLoading && authElapsedSec >= 10 && (
           <div className="flex w-[min(268px,calc(100%-28px))] flex-col items-center gap-2 pt-1">
-            <div className="apple-progress-track" aria-hidden="true" style={{ background: 'rgba(255,255,255,0.2)' }}>
+            <div
+              className="apple-progress-track"
+              aria-hidden="true"
+              style={{ background: 'rgba(255,255,255,0.2)' }}
+            >
               <div
                 className="apple-progress-fill"
                 style={{
@@ -496,7 +517,7 @@ export function LoginGate({
         )}
       </div>
 
-      {/* Offline PIN Unlock Modal (only opened on cached devices) */}
+      {/* #66 Offline PIN Unlock Modal with 6-dot visual indicator & touch numeric keypad */}
       <SheetDialog
         open={pinSheetOpen && hasCache}
         title="PIN 잠금 해제"
@@ -506,7 +527,22 @@ export function LoginGate({
           setPinError(null);
         }}
       >
-        <form onSubmit={handlePinSubmit} className="flex flex-col gap-3">
+        <form onSubmit={handlePinSubmit} className="flex flex-col items-center gap-3.5">
+          {/* Visual 6-dot indicator */}
+          <div
+            className="flex items-center justify-center gap-3 py-2"
+            aria-label={`PIN ${pin.length}자리 입력됨`}
+          >
+            {[0, 1, 2, 3, 4, 5].map((idx) => (
+              <span
+                key={idx}
+                className={`pin-dot${idx < pin.length ? ' is-filled' : ''}`}
+                aria-hidden="true"
+              />
+            ))}
+          </div>
+
+          {/* Accessible direct keyboard input (compact) */}
           <input
             id="offline-pin-input"
             type="password"
@@ -519,31 +555,62 @@ export function LoginGate({
               setPin(cleaned);
               if (pinError) setPinError(null);
             }}
-            onBlur={() => {
-              if (pin.length > 0 && pin.length < 4) {
-                setPinError('숫자 4~6자리를 입력하세요.');
-              }
-            }}
-            placeholder="숫자 4~6자리"
+            placeholder="키보드 또는 아래 패드 입력 (4~6자리)"
             aria-label="로컬 PIN"
-            className={`apple-input w-full px-3 text-center font-semibold tracking-[0.35em] ${
+            className={`apple-input w-full px-3 text-center font-semibold tracking-[0.25em] ${
               pinError ? 'input-error' : ''
             }`}
+            style={{ fontSize: 'var(--text-caption)', minHeight: '2.5rem' }}
           />
+
           {failCount > 0 && !pinError && (
-            <p className="m-0" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-orange-text)' }}>
+            <p
+              className="m-0"
+              style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-orange-text)' }}
+            >
               실패 {failCount}/3
             </p>
           )}
           {pinError && (
-            <p role="alert" className="m-0" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-red-text)' }}>
+            <p
+              role="alert"
+              className="m-0"
+              style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-red-text)' }}
+            >
               {pinError}
             </p>
           )}
+
+          {/* Touch numeric keypad */}
+          <div className="grid w-full max-w-[280px] grid-cols-3 gap-2">
+            {KEYPAD_KEYS.map((k) => (
+              <button
+                key={k}
+                type="button"
+                disabled={unlocking}
+                onClick={() => handleKeypadPress(k)}
+                aria-label={k === 'CLEAR' ? '전체 지우기' : k === 'BACK' ? '한 글자 지우기' : k}
+                className="apple-btn-secondary apple-pressable flex items-center justify-center font-semibold"
+                style={{
+                  minHeight: '3rem',
+                  fontSize: k === 'CLEAR' ? 'var(--text-caption)' : 'var(--text-title)',
+                }}
+              >
+                {k === 'CLEAR' ? (
+                  '지움'
+                ) : k === 'BACK' ? (
+                  <Delete size={18} strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  k
+                )}
+              </button>
+            ))}
+          </div>
+
           <button
             type="submit"
-            disabled={unlocking}
-            className="apple-btn-primary apple-pressable px-4"
+            disabled={unlocking || pin.length < 4}
+            className="apple-btn-primary apple-pressable w-full px-4"
             style={{ fontSize: 'var(--text-subhead)' }}
           >
             {unlocking ? '확인 중...' : '읽기 전용 열기'}
@@ -551,7 +618,7 @@ export function LoginGate({
         </form>
       </SheetDialog>
 
-      {/* Hidden Diagnostics Modal (opened only by BI 3-tap or ?diag=1) */}
+      {/* Hidden Diagnostics Modal */}
       <SheetDialog
         open={diagOpen}
         title="법령 엔진 자가진단"

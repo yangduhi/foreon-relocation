@@ -1,5 +1,6 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { formatKoreanManwon } from '../../utils/format';
+import { triggerHaptic } from '../../utils/haptics';
 
 interface NumericManwonInputProps {
   label: string;
@@ -34,6 +35,15 @@ function parseFlexibleManwon(raw: string): { ok: boolean; value: number } {
     return Number.isFinite(total) ? { ok: true, value: total } : { ok: false, value: 0 };
   }
 
+  // 소수점 입력 중인 경우(예: "18.5" -> 아직 "억" 미입력)는 확정 전 임시 허용
+  if (/^\d+\.\d*$/.test(normalized)) {
+    const num = Number.parseFloat(normalized);
+    if (Number.isFinite(num) && num < 500) {
+      // 500 미만 소수점은 억 단위 의도로 간주하지 않고 blur/억 입력 시 확정
+      return { ok: false, value: 0 };
+    }
+  }
+
   const digits = normalized.replace(/[^\d]/g, '');
   if (!digits) return { ok: false, value: 0 };
   const parsed = Number.parseInt(digits, 10);
@@ -54,15 +64,38 @@ export function NumericManwonInput({
   required = false,
 }: NumericManwonInputProps) {
   const inputId = useId();
+  const [focused, setFocused] = useState(false);
+  const [rawText, setRawText] = useState<string>(() => (value === 0 ? '' : value.toLocaleString()));
   const [inlineError, setInlineError] = useState<string | null>(null);
+
+  // 외부에서 value가 바뀌었을 때(프리셋/증감 버튼/시나리오 적용 등) 비포커스 상태면 동기화
+  useEffect(() => {
+    if (!focused) {
+      setRawText(value === 0 ? '' : value.toLocaleString());
+    }
+  }, [value, focused]);
+
+  const handleFocus = () => {
+    setFocused(true);
+    setRawText(value === 0 ? '' : String(value));
+  };
 
   const handleRawChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
+    setRawText(raw);
+
     if (!raw.trim()) {
       setInlineError(null);
       onChange(0);
       return;
     }
+
+    // "18." 또는 "18.5"처럼 "억" 입력 도중인 중간 문자열은 에러를 띄우지 않고 대기
+    if (/^\d+(?:\.\d*)?$/.test(raw.trim()) && raw.includes('.')) {
+      setInlineError(null);
+      return;
+    }
+
     const parsed = parseFlexibleManwon(raw);
     if (!parsed.ok) {
       setInlineError('숫자 또는 "18.5억" 형식으로 입력해 주세요.');
@@ -73,25 +106,43 @@ export function NumericManwonInput({
   };
 
   const handleBlur = () => {
-    if (required && value <= 0) {
+    setFocused(false);
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      onChange(0);
+      setRawText('');
+      if (required) {
+        setInlineError('필수 금액을 입력해 주세요.');
+      } else {
+        setInlineError(null);
+      }
+      return;
+    }
+
+    const parsed = parseFlexibleManwon(trimmed);
+    if (!parsed.ok) {
+      setInlineError('숫자 또는 "18.5억" 형식으로 입력해 주세요.');
+      setRawText(value === 0 ? '' : value.toLocaleString());
+      return;
+    }
+
+    const clamped = Math.min(max, Math.max(min, parsed.value));
+    onChange(clamped);
+    setRawText(clamped === 0 ? '' : clamped.toLocaleString());
+
+    if (required && clamped <= 0) {
       setInlineError('필수 금액을 입력해 주세요.');
-      return;
-    }
-    if (value < min) {
-      setInlineError(`${min.toLocaleString()}만원 이상 입력해 주세요.`);
-      return;
-    }
-    if (value > max) {
-      setInlineError(`${max.toLocaleString()}만원 이하로 입력해 주세요.`);
       return;
     }
     setInlineError(null);
   };
 
   const applyDelta = (delta: number) => {
+    triggerHaptic('light');
     setInlineError(null);
     const next = Math.min(max, Math.max(min, Math.round(value + delta)));
     onChange(next);
+    setRawText(next === 0 ? '' : next.toLocaleString());
   };
 
   const formatStepChip = (step: number) => {
@@ -129,8 +180,9 @@ export function NumericManwonInput({
         <input
           id={inputId}
           type="text"
-          inputMode="numeric"
-          value={value === 0 ? '' : value.toLocaleString()}
+          inputMode="text"
+          value={focused ? rawText : value === 0 ? '' : value.toLocaleString()}
+          onFocus={handleFocus}
           onChange={handleRawChange}
           onBlur={handleBlur}
           placeholder={placeholder}
@@ -164,7 +216,7 @@ export function NumericManwonInput({
               onClick={() => applyDelta(step)}
               className="apple-pressable rounded-[0.5rem] px-1 text-center font-medium"
               style={{
-                minHeight: '2.25rem',
+                minHeight: 'var(--touch-min)',
                 fontSize: 'var(--text-caption)',
                 background: 'var(--apple-bg-tertiary)',
                 color: 'var(--apple-label-primary)',
