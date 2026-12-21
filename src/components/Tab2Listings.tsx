@@ -665,25 +665,18 @@ export function Tab2Listings({
             )}
           </div>
 
-          <label
-            className="relative flex shrink-0 items-center gap-1 rounded-[0.625rem] px-2.5"
-            style={{
-              minHeight: 'var(--touch-min)',
-              background: 'var(--apple-bg-tertiary)',
-              color: 'var(--apple-label-primary)',
-            }}
-          >
-            <ArrowUpDown size={13} strokeWidth={1.7} style={{ color: 'var(--apple-label-secondary)' }} aria-hidden="true" />
+          <label className="apple-sort-pill">
+            <ArrowUpDown
+              size={13}
+              strokeWidth={1.7}
+              className="shrink-0"
+              style={{ color: 'var(--apple-label-secondary)' }}
+              aria-hidden="true"
+            />
             <select
               aria-label="매물 정렬 기준"
               value={sortKey}
               onChange={(e) => setSortKey(e.target.value as ListingSortKey)}
-              className="cursor-pointer appearance-none border-0 bg-transparent pr-1 font-medium outline-none"
-              style={{
-                minHeight: 'var(--touch-min)',
-                fontSize: 'var(--text-caption)',
-                color: 'var(--apple-label-primary)',
-              }}
             >
               {LISTING_SORT_OPTIONS.map((opt) => (
                 <option key={opt.key} value={opt.key}>
