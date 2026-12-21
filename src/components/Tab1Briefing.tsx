@@ -526,7 +526,7 @@ export function Tab1Briefing({
                     style={{
                       minHeight: 'var(--touch-min)',
                       fontSize: 'var(--text-caption)',
-                      background: 'var(--apple-fill-tertiary)',
+                      background: 'var(--apple-bg-tertiary)',
                       color: 'var(--apple-blue-text)',
                     }}
                   >

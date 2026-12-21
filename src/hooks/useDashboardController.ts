@@ -130,7 +130,7 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
     (
       action: (api: ApiPort, token: string) => Promise<void>,
       tokenOverride?: string
-    ): Promise<void> =>
+    ): Promise<boolean> =>
       mutationRunnerRef.current.enqueue(async () => {
         const isSandbox = IS_DEV_SANDBOX_ALLOWED && sessionMode === 'DEV_SANDBOX';
         const token = isSandbox ? 'dev-sandbox-token' : (tokenOverride ?? idTokenRef.current);
@@ -139,10 +139,11 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
             await action(activeApiRef.current, freshToken);
           };
           setShowReauthSheet(true);
-          return;
+          return false;
         }
         try {
           await action(activeApiRef.current, token);
+          return true;
         } catch (err) {
           if (err instanceof ApiHttpError && err.status === 401) {
             pendingRetryRef.current = async (freshToken) => {
@@ -168,6 +169,7 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
                 : '요청을 저장하지 못했습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요.'
             );
           }
+          return false;
         }
       }),
     [sessionMode, showToast, wipeAllLocalData]
@@ -327,9 +329,13 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
   );
 
   const handleSaveAppStateSlice = useCallback(
-    async (patch: Partial<AppStatePayload>, toastText: string, syncDraftProfile = false) => {
-      if (!bootstrap) return;
-      await runAuthedAction(async (api, token) => {
+    async (
+      patch: Partial<AppStatePayload>,
+      toastText: string,
+      syncDraftProfile = false
+    ): Promise<boolean> => {
+      if (!bootstrap) return false;
+      return runAuthedAction(async (api, token) => {
         const res = await api.putAppState(token, bootstrap.appState.revision, patch);
         syncBootstrapIntoState({ ...bootstrap, appState: res.appState }, syncDraftProfile);
         showToast(`${toastText} (v${res.revision})`);
@@ -359,9 +365,9 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
   }, [bootstrap, runAuthedAction, showToast]);
 
   const handleCreateListing = useCallback(
-    async (input: CreateListingInput) => {
-      if (!bootstrap) return;
-      await runAuthedAction(async (api, token) => {
+    async (input: CreateListingInput): Promise<boolean> => {
+      if (!bootstrap) return false;
+      return runAuthedAction(async (api, token) => {
         const res = await api.postListing(token, input);
         const nextListings = [res.item, ...bootstrap.listings];
         syncBootstrapIntoState(

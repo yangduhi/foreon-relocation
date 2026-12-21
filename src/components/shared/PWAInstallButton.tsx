@@ -54,14 +54,14 @@ export function PWAInstallButton({ onInstalled }: PWAInstallButtonProps) {
                 <Download
                   size={16}
                   strokeWidth={1.75}
-                  style={{ color: 'var(--apple-blue-graphic)' }}
+                  style={{ color: 'var(--apple-blue)' }}
                   aria-hidden="true"
                 />
               ) : (
                 <Smartphone
                   size={16}
                   strokeWidth={1.75}
-                  style={{ color: 'var(--apple-blue-graphic)' }}
+                  style={{ color: 'var(--apple-blue)' }}
                   aria-hidden="true"
                 />
               )}
@@ -87,7 +87,7 @@ export function PWAInstallButton({ onInstalled }: PWAInstallButtonProps) {
                 <li className="flex items-start gap-3">
                   <span
                     className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-semibold"
-                    style={{ background: 'var(--apple-fill-secondary)', fontSize: 'var(--text-caption)' }}
+                    style={{ background: 'var(--apple-bg-tertiary)', fontSize: 'var(--text-caption)' }}
                   >
                     1
                   </span>
@@ -100,7 +100,7 @@ export function PWAInstallButton({ onInstalled }: PWAInstallButtonProps) {
                 <li className="flex items-start gap-3">
                   <span
                     className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-semibold"
-                    style={{ background: 'var(--apple-fill-secondary)', fontSize: 'var(--text-caption)' }}
+                    style={{ background: 'var(--apple-bg-tertiary)', fontSize: 'var(--text-caption)' }}
                   >
                     2
                   </span>
@@ -116,7 +116,7 @@ export function PWAInstallButton({ onInstalled }: PWAInstallButtonProps) {
                 <li className="flex items-start gap-3">
                   <span
                     className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-semibold"
-                    style={{ background: 'var(--apple-fill-secondary)', fontSize: 'var(--text-caption)' }}
+                    style={{ background: 'var(--apple-bg-tertiary)', fontSize: 'var(--text-caption)' }}
                   >
                     1
                   </span>
@@ -127,7 +127,7 @@ export function PWAInstallButton({ onInstalled }: PWAInstallButtonProps) {
                 <li className="flex items-start gap-3">
                   <span
                     className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-semibold"
-                    style={{ background: 'var(--apple-fill-secondary)', fontSize: 'var(--text-caption)' }}
+                    style={{ background: 'var(--apple-bg-tertiary)', fontSize: 'var(--text-caption)' }}
                   >
                     2
                   </span>

@@ -57,13 +57,13 @@ interface Tab2ListingsProps {
   syncStatus: SyncStatusItem[];
   benchmarkPrices: BenchmarkPriceItem[];
   isOfflineReadOnly: boolean;
-  onCreateListing: (input: CreateListingInput) => Promise<void>;
+  onCreateListing: (input: CreateListingInput) => Promise<boolean>;
   onUpdateListing: (
     id: string,
     patch: Partial<Pick<ListingItem, 'notes' | 'rating' | 'kbAssessedPriceManwon' | 'occupancyStatus' | 'isActive'>>
   ) => Promise<void>;
   onApplyToSimulator: (listing: ListingItem) => void;
-  onSaveBenchmarkPrices: (nextItems: BenchmarkPriceItem[]) => Promise<void>;
+  onSaveBenchmarkPrices: (nextItems: BenchmarkPriceItem[]) => Promise<boolean>;
 }
 
 function getPriceDelta(item: ListingItem): { diff: number; label: string; tone: 'up' | 'down' | 'flat' } {
@@ -392,10 +392,10 @@ export function Tab2Listings({
     setFormError(null);
     setSubmittingNew(true);
     try {
-      await onCreateListing({
+      const ok = await onCreateListing({
         complex: formComplex,
         dataSource: 'PARSED_ASKING',
-        building: formBuilding.trim(),
+        building: cleanBuilding,
         areaM2: areaNum,
         floorInfo: formFloorInfo.trim() || '층 미기재',
         priceManwon: formPriceManwon,
@@ -405,13 +405,14 @@ export function Tab2Listings({
         notes: formNotes.trim(),
         rating: 3,
       });
+      if (!ok) return;
       const complexShort =
         formComplex === 'GODEOK_XI_REFERENCE'
           ? '고덕자이'
           : formComplex === 'GODEOK_CENTRAL_IPARK'
             ? '고센아'
             : '포레온';
-      setLastCreatedSummary(`${complexShort} ${formBuilding.trim()} ${areaNum}㎡ · ${formatCompactEok(formPriceManwon)}`);
+      setLastCreatedSummary(`${complexShort} ${cleanBuilding} ${areaNum}㎡ · ${formatCompactEok(formPriceManwon)}`);
       setFormStep('DONE');
     } catch (err) {
       setFormError(
@@ -441,8 +442,10 @@ export function Tab2Listings({
   const handleSaveBenchmarks = async () => {
     setBenchmarkSaving(true);
     try {
-      await onSaveBenchmarkPrices(draftBenchmarks);
-      setBenchmarkDirty(false);
+      const ok = await onSaveBenchmarkPrices(draftBenchmarks);
+      if (ok) {
+        setBenchmarkDirty(false);
+      }
     } finally {
       setBenchmarkSaving(false);
     }
@@ -1191,7 +1194,7 @@ export function Tab2Listings({
                     className={`apple-input px-3 ${fieldErrors.building ? 'input-error' : ''}`}
                   />
                   {fieldErrors.building && (
-                    <span role="alert" style={{ fontSize: 'var(--text-micro)', color: 'var(--apple-red-text)' }}>
+                    <span role="alert" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-red-text)' }}>
                       {fieldErrors.building}
                     </span>
                   )}
@@ -1219,7 +1222,7 @@ export function Tab2Listings({
                     className={`apple-input px-3 text-right ${fieldErrors.areaM2 ? 'input-error' : ''}`}
                   />
                   {fieldErrors.areaM2 && (
-                    <span role="alert" style={{ fontSize: 'var(--text-micro)', color: 'var(--apple-red-text)' }}>
+                    <span role="alert" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-red-text)' }}>
                       {fieldErrors.areaM2}
                     </span>
                   )}

@@ -32,13 +32,13 @@ interface Tab4ExecutionProps {
   movingBudgetSheet: MovingBudgetItem[];
   bankConsultLogs: BankConsultLogItem[];
   isOfflineReadOnly: boolean;
-  onSaveTimelineDates: (next: TimelineDates) => Promise<void>;
+  onSaveTimelineDates: (next: TimelineDates) => Promise<boolean>;
   onUpdateChecklistItem: (
     id: string,
     patch: Partial<Pick<ChecklistItem, 'owner' | 'completed' | 'dueDate' | 'memo'>>
   ) => Promise<void>;
-  onSaveStockSchedule: (next: StockScheduleState) => Promise<void>;
-  onSaveDocBoard: (next: PermitDocItem[]) => Promise<void>;
+  onSaveStockSchedule: (next: StockScheduleState) => Promise<boolean>;
+  onSaveDocBoard: (next: PermitDocItem[]) => Promise<boolean>;
   onSaveMovingBudgetAndSync: (
     nextItems: MovingBudgetItem[],
     syncTotals?: {
@@ -46,8 +46,8 @@ interface Tab4ExecutionProps {
       interiorReserve59Manwon: number;
       interiorReserve84Manwon: number;
     }
-  ) => Promise<void>;
-  onSaveBankConsultLogs: (next: BankConsultLogItem[]) => Promise<void>;
+  ) => Promise<boolean>;
+  onSaveBankConsultLogs: (next: BankConsultLogItem[]) => Promise<boolean>;
 }
 
 const OWNER_OPTIONS: Array<{ value: 'SPOUSE_A' | 'SPOUSE_B' | 'JOINT'; label: string }> = [
@@ -206,9 +206,11 @@ export function Tab4Execution({
   const handleSaveDates = async () => {
     setSavingDates(true);
     try {
-      await onSaveTimelineDates(draftDates);
-      setDatesDirty(false);
-      setShowDateInputs(false);
+      const ok = await onSaveTimelineDates(draftDates);
+      if (ok) {
+        setDatesDirty(false);
+        setShowDateInputs(false);
+      }
     } finally {
       setSavingDates(false);
     }
@@ -248,8 +250,10 @@ export function Tab4Execution({
   const handleSaveStock = async () => {
     setSavingStock(true);
     try {
-      await onSaveStockSchedule(draftStock);
-      setStockDirty(false);
+      const ok = await onSaveStockSchedule(draftStock);
+      if (ok) {
+        setStockDirty(false);
+      }
     } finally {
       setSavingStock(false);
     }
@@ -258,8 +262,10 @@ export function Tab4Execution({
   const handleSaveDocs = async () => {
     setSavingDocs(true);
     try {
-      await onSaveDocBoard(draftDocs);
-      setDocsDirty(false);
+      const ok = await onSaveDocBoard(draftDocs);
+      if (ok) {
+        setDocsDirty(false);
+      }
     } finally {
       setSavingDocs(false);
     }
@@ -286,7 +292,7 @@ export function Tab4Execution({
   const handleSaveBudget = async (syncToProfile: boolean) => {
     setSavingBudget(true);
     try {
-      await onSaveMovingBudgetAndSync(
+      const ok = await onSaveMovingBudgetAndSync(
         draftBudget,
         syncToProfile
           ? {
@@ -296,7 +302,9 @@ export function Tab4Execution({
             }
           : undefined
       );
-      setBudgetDirty(false);
+      if (ok) {
+        setBudgetDirty(false);
+      }
     } finally {
       setSavingBudget(false);
     }
@@ -326,8 +334,10 @@ export function Tab4Execution({
   const handleSaveBanks = async () => {
     setSavingBank(true);
     try {
-      await onSaveBankConsultLogs(draftBanks);
-      setBankDirty(false);
+      const ok = await onSaveBankConsultLogs(draftBanks);
+      if (ok) {
+        setBankDirty(false);
+      }
     } finally {
       setSavingBank(false);
     }
@@ -959,7 +969,7 @@ export function Tab4Execution({
                               }}
                               className="apple-pressable min-h-[44px] rounded-[0.5rem] border-0 px-2.5 font-semibold text-white"
                               style={{
-                                background: 'var(--apple-red)',
+                                background: 'var(--apple-red-graphic)',
                                 fontSize: 'var(--text-caption)',
                                 whiteSpace: 'nowrap',
                               }}
@@ -1143,7 +1153,7 @@ export function Tab4Execution({
                               }}
                               className="apple-pressable min-h-[44px] rounded-[0.5rem] border-0 px-2.5 font-semibold text-white"
                               style={{
-                                background: 'var(--apple-red)',
+                                background: 'var(--apple-red-graphic)',
                                 fontSize: 'var(--text-caption)',
                                 whiteSpace: 'nowrap',
                               }}

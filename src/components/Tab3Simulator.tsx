@@ -715,9 +715,10 @@ export function Tab3Simulator({
                     inputMode="numeric"
                     min={0}
                     max={40}
+                    placeholder="0"
                     disabled={isOfflineReadOnly}
-                    value={draftProfile.houseHoldYears}
-                    onChange={(e) => onChangeProfile({ houseHoldYears: Math.max(0, Math.min(40, Number(e.target.value) || 0)) })}
+                    value={draftProfile.houseHoldYears === 0 ? '' : draftProfile.houseHoldYears}
+                    onChange={(e) => onChangeProfile({ houseHoldYears: e.target.value === '' ? 0 : Math.max(0, Math.min(40, Number(e.target.value) || 0)) })}
                     className="apple-input w-full px-2 text-right font-semibold"
                   />
                 </label>
@@ -728,9 +729,10 @@ export function Tab3Simulator({
                     inputMode="numeric"
                     min={0}
                     max={40}
+                    placeholder="0"
                     disabled={isOfflineReadOnly}
-                    value={draftProfile.houseResideYears}
-                    onChange={(e) => onChangeProfile({ houseResideYears: Math.max(0, Math.min(40, Number(e.target.value) || 0)) })}
+                    value={draftProfile.houseResideYears === 0 ? '' : draftProfile.houseResideYears}
+                    onChange={(e) => onChangeProfile({ houseResideYears: e.target.value === '' ? 0 : Math.max(0, Math.min(40, Number(e.target.value) || 0)) })}
                     className="apple-input w-full px-2 text-right font-semibold"
                   />
                 </label>
@@ -892,9 +894,10 @@ export function Tab3Simulator({
                     step="0.1"
                     min={0}
                     max={15}
+                    placeholder="0"
                     disabled={isOfflineReadOnly}
-                    value={draftLoanConfig.mortgageRatePct}
-                    onChange={(e) => onChangeLoanConfig({ mortgageRatePct: Math.max(0, Math.min(15, Number(e.target.value) || 0)) })}
+                    value={draftLoanConfig.mortgageRatePct === 0 ? '' : draftLoanConfig.mortgageRatePct}
+                    onChange={(e) => onChangeLoanConfig({ mortgageRatePct: e.target.value === '' ? 0 : Math.max(0, Math.min(15, Number(e.target.value) || 0)) })}
                     className="apple-input w-full px-3 text-right font-semibold"
                   />
                 </label>
@@ -921,9 +924,10 @@ export function Tab3Simulator({
                     step="0.1"
                     min={0}
                     max={20}
+                    placeholder="0"
                     disabled={isOfflineReadOnly}
-                    value={draftLoanConfig.creditRatePct}
-                    onChange={(e) => onChangeLoanConfig({ creditRatePct: Math.max(0, Math.min(20, Number(e.target.value) || 0)) })}
+                    value={draftLoanConfig.creditRatePct === 0 ? '' : draftLoanConfig.creditRatePct}
+                    onChange={(e) => onChangeLoanConfig({ creditRatePct: e.target.value === '' ? 0 : Math.max(0, Math.min(20, Number(e.target.value) || 0)) })}
                     className="apple-input w-full px-3 text-right font-semibold"
                   />
                 </label>
@@ -1356,6 +1360,7 @@ export function Tab3Simulator({
             bottom: 'calc(3.8125rem + env(safe-area-inset-bottom))',
             background: 'var(--apple-bg-elevated)',
             borderTop: '1px solid var(--apple-separator)',
+            boxShadow: '0 -4px 16px rgba(0, 0, 0, 0.08)',
           }}
         >
           <div className="mx-auto grid w-full max-w-[680px] grid-cols-2 gap-3">
@@ -1366,7 +1371,7 @@ export function Tab3Simulator({
               className="apple-btn-secondary apple-pressable px-3"
               style={{ fontSize: 'var(--text-subhead)' }}
             >
-              편집 닫기
+              취소
             </button>
             <button
               type="button"
