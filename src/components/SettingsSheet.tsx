@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -18,7 +20,15 @@ import {
   isValidLocalPin,
   wipeAllOfflineCache,
 } from '../services/secureOfflineCache';
-import { formatKstShort, formatSpouseName, nowKstIso } from '../utils/format';
+import {
+  formatKstShort,
+  formatSpouseName,
+  getSyncRecoveryGuide,
+  getSyncSourceLabel,
+  getSyncStatusLabel,
+  isSupersededNaverVm,
+  nowKstIso,
+} from '../utils/format';
 import { triggerHaptic } from '../utils/haptics';
 import { downloadTextFile } from '../utils/icsExport';
 import { GoldenTestPanel } from './shared/GoldenTestPanel';
@@ -75,6 +85,13 @@ export function SettingsSheet({
   const [showLogs, setShowLogs] = useState(false);
   const [logQuery, setLogQuery] = useState('');
   const [spouseFilter, setSpouseFilter] = useState<'ALL' | '양두희' | '최수인'>('ALL');
+  const [showSyncStatus, setShowSyncStatus] = useState(false);
+
+  const syncItems = bootstrapData.syncStatus;
+  const activeSyncIssues = useMemo(
+    () => syncItems.filter((s) => s.status !== 'OK' && !isSupersededNaverVm(s, syncItems)),
+    [syncItems]
+  );
 
   const currentSpouseName = formatSpouseName(bootstrapData.currentUser.displayLabel);
 
@@ -218,6 +235,127 @@ export function SettingsSheet({
   return (
     <SheetDialog open={open} title="설정" onClose={onClose} fullHeight>
       <div className="flex flex-col gap-5 pb-6">
+        {/* 0. 무인 수집 상태 (첫 화면에서 이동 + NAVER_VM 대체 정상화) */}
+        <section className="flex flex-col gap-1.5" aria-label="무인 수집 상태">
+          <h3
+            className="m-0 px-1 font-semibold"
+            style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}
+          >
+            데이터 수집
+          </h3>
+          <div className="card overflow-hidden">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('light');
+                setShowSyncStatus((v) => !v);
+              }}
+              aria-expanded={showSyncStatus}
+              className="apple-pressable flex w-full items-center justify-between gap-3 border-0 bg-transparent px-4 py-3.5 text-left"
+              style={{ minHeight: 'var(--touch-min)', color: 'var(--apple-label-primary)' }}
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                {activeSyncIssues.length > 0 ? (
+                  <AlertCircle
+                    size={16}
+                    strokeWidth={1.75}
+                    className="shrink-0"
+                    style={{ color: 'var(--apple-orange-graphic)' }}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <CheckCircle2
+                    size={16}
+                    strokeWidth={1.75}
+                    className="shrink-0"
+                    style={{ color: 'var(--apple-green-graphic)' }}
+                    aria-hidden="true"
+                  />
+                )}
+                <div className="min-w-0">
+                  <span className="block font-medium" style={{ fontSize: 'var(--text-body)' }}>
+                    무인 수집 상태
+                  </span>
+                  <span
+                    className="block truncate"
+                    style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}
+                  >
+                    {activeSyncIssues.length > 0
+                      ? `점검 필요 ${activeSyncIssues.length}건 · ${syncItems.length - activeSyncIssues.length}/${syncItems.length} 정상`
+                      : `전체 정상 (${syncItems.length}/${syncItems.length})`}
+                  </span>
+                </div>
+              </div>
+              {showSyncStatus ? (
+                <ChevronUp size={16} strokeWidth={1.75} style={{ color: 'var(--apple-label-tertiary)' }} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={16} strokeWidth={1.75} style={{ color: 'var(--apple-label-tertiary)' }} aria-hidden="true" />
+              )}
+            </button>
+
+            {showSyncStatus && (
+              <ul
+                className="m-0 flex list-none flex-col px-4 pb-3"
+                style={{ borderTop: '1px solid var(--apple-separator)' }}
+              >
+                {syncItems.map((item, idx) => {
+                  const superseded = isSupersededNaverVm(item, syncItems);
+                  const isOk = item.status === 'OK';
+                  return (
+                    <li
+                      key={item.source}
+                      className="flex flex-col gap-1 py-2.5"
+                      style={{ borderTop: idx === 0 ? 'none' : '1px solid var(--apple-separator)' }}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="block font-medium" style={{ fontSize: 'var(--text-subhead)' }}>
+                            {getSyncSourceLabel(item.source)}
+                          </span>
+                          <span
+                            className="numeric block"
+                            style={{
+                              fontSize: 'var(--text-caption)',
+                              color: 'var(--apple-label-tertiary)',
+                              textAlign: 'left',
+                            }}
+                          >
+                            {formatKstShort(item.lastSyncAtKst)} · {item.itemCount}건
+                          </span>
+                        </div>
+                        <span
+                          className="shrink-0 font-medium"
+                          style={{
+                            fontSize: 'var(--text-caption)',
+                            color: isOk
+                              ? 'var(--apple-green-text)'
+                              : superseded
+                                ? 'var(--apple-label-secondary)'
+                                : 'var(--apple-orange-text)',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {superseded ? '집 PC 대체 정상' : getSyncStatusLabel(item.status)}
+                        </span>
+                      </div>
+                      {!isOk && (
+                        <p
+                          className="m-0"
+                          style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}
+                        >
+                          {superseded
+                            ? '클라우드 IP 요청 제한으로 대기 중이나, 집 PC 수집기가 최신 매물을 정상 반영했습니다.'
+                            : getSyncRecoveryGuide(item.status)}
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </section>
+
         {/* 1. Security / Offline Cache (#63 PIN change cancel bug fixed) */}
         <section className="flex flex-col gap-1.5">
           <h3

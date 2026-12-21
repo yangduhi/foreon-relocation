@@ -233,7 +233,7 @@ export interface ChecklistItem {
 }
 
 export interface SyncStatusItem {
-  source: 'MOLIT_VM' | 'NAVER_PC' | 'POLICY_VM' | 'BACKUP_VM';
+  source: 'MOLIT_VM' | 'NAVER_PC' | 'NAVER_VM' | 'POLICY_VM' | 'BACKUP_VM';
   status: SyncHealthStatus;
   lastSyncAtKst: string;
   message: string;

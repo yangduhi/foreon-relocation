@@ -132,17 +132,35 @@ export function getSyncStatusLabel(status: SyncHealthStatus): string {
   }
 }
 
-export function getSyncSourceLabel(source: SyncStatusItem['source']): string {
+export function getSyncSourceLabel(source: SyncStatusItem['source'] | string): string {
   switch (source) {
     case 'MOLIT_VM':
       return '국토부 실거래';
     case 'NAVER_PC':
-      return '네이버 호가';
+      return '네이버 호가 (집 PC)';
+    case 'NAVER_VM':
+      return '네이버 호가 (클라우드)';
     case 'POLICY_VM':
       return '정책·세법 레이더';
     case 'BACKUP_VM':
       return '일일 암호화 백업';
+    default:
+      return source || '자동 수집';
   }
+}
+
+/**
+ * 클라우드 VM 네이버 수집(NAVER_VM)이 403/429 제한에 걸렸더라도
+ * 집 PC 수집(NAVER_PC)이 정상(OK)으로 최신 데이터를 받아온 경우 대체 완료로 판정한다.
+ */
+export function isSupersededNaverVm(
+  item: SyncStatusItem,
+  allItems: SyncStatusItem[]
+): boolean {
+  if (item.source !== 'NAVER_VM' || item.status === 'OK') return false;
+  const naverPc = allItems.find((s) => s.source === 'NAVER_PC');
+  if (!naverPc || naverPc.status !== 'OK') return false;
+  return naverPc.itemCount > 0 || naverPc.lastSyncAtKst >= item.lastSyncAtKst;
 }
 
 export function getSyncRecoveryGuide(status: SyncHealthStatus): string {

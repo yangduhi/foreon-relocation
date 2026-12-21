@@ -1,6 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle,
   AlertTriangle,
   ArrowRight,
   CalendarClock,
@@ -34,9 +33,6 @@ import {
   formatSignedManwon,
   formatSpouseName,
   getBorrowerShortLabel,
-  getSyncRecoveryGuide,
-  getSyncSourceLabel,
-  getSyncStatusLabel,
   getVerdictMeta,
   nowKstIso,
 } from '../utils/format';
@@ -48,7 +44,10 @@ import {
   loadAndRotateKpiSnapshot,
   pickTodayOneThing,
 } from '../utils/userComfort';
+import { SheetDialog } from './shared/SheetDialog';
 import { TermTooltip } from './shared/TermTooltip';
+
+const LAUNCH_BRIEFING_SESSION_KEY = 'foreon_launch_briefing_shown_v1';
 
 type DealFilterKey = 'ALL' | 'GODEOK_74' | 'FOREON_59' | 'FOREON_84';
 
@@ -103,12 +102,13 @@ export function Tab1Briefing({
   onJumpToTab,
   onNotifyToast,
 }: Tab1BriefingProps) {
-  const [syncExpanded, setSyncExpanded] = useState(false);
+  void syncStatus;
   const [detailOpen, setDetailOpen] = useState(false);
   const [showAllDeals, setShowAllDeals] = useState(false);
   const [dealFilter, setDealFilter] = useState<DealFilterKey>('ALL');
   const [detailUnit, setDetailUnit] = useState<'59' | '84'>('59');
   const [briefingSaving, setBriefingSaving] = useState(false);
+  const [launchBriefingOpen, setLaunchBriefingOpen] = useState(false);
 
   const realDeals = useMemo(() => {
     return listings
@@ -130,8 +130,6 @@ export function Tab1Briefing({
     });
   }, [realDeals, dealFilter]);
 
-  const issueItems = useMemo(() => syncStatus.filter((s) => s.status !== 'OK'), [syncStatus]);
-  const hasSyncIssues = issueItems.length > 0;
   const isFirstRunEmpty =
     assetProfile.godeokBaselineSellManwon <= 0 &&
     assetProfile.husbandIncomeManwon <= 0 &&
@@ -316,6 +314,19 @@ export function Tab1Briefing({
     [timelineDates, checklist, docBoard, policyAlerts, deltaBriefing, currentUserHash]
   );
 
+  // #1 실행 시 1회만 팝업으로 자연어 브리핑 안내 (첫 화면 공간 차지 없음)
+  useEffect(() => {
+    if (isFirstRunEmpty) return;
+    if (prices.foreon59BuyManwon <= 0 && prices.foreon84BuyManwon <= 0) return;
+    try {
+      if (window.sessionStorage.getItem(LAUNCH_BRIEFING_SESSION_KEY) === '1') return;
+      window.sessionStorage.setItem(LAUNCH_BRIEFING_SESSION_KEY, '1');
+      setLaunchBriefingOpen(true);
+    } catch {
+      // sessionStorage unavailable
+    }
+  }, [isFirstRunEmpty, prices.foreon59BuyManwon, prices.foreon84BuyManwon]);
+
   const verdictColor = (v: 'PASS' | 'CONDITIONAL' | 'FAIL') =>
     v === 'PASS'
       ? 'var(--apple-green-text)'
@@ -325,115 +336,6 @@ export function Tab1Briefing({
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-5">
-      {/* 1. 초슬림 수집 상태 한 줄 (#28 복구 가이드 + 매물 탭 바로가기 포함) */}
-      <div aria-label="무인 수집 상태">
-        <button
-          type="button"
-          onClick={() => setSyncExpanded((v) => !v)}
-          aria-expanded={syncExpanded}
-          className="apple-pressable flex w-full items-center justify-between gap-2 border-0 bg-transparent px-1 py-1 text-left"
-          style={{ minHeight: 'var(--touch-min)' }}
-        >
-          <span className="flex min-w-0 items-center gap-1.5">
-            {hasSyncIssues ? (
-              <AlertCircle
-                size={14}
-                strokeWidth={1.75}
-                className="shrink-0"
-                style={{ color: 'var(--apple-orange-graphic)' }}
-                aria-hidden="true"
-              />
-            ) : (
-              <CheckCircle2
-                size={14}
-                strokeWidth={1.75}
-                className="shrink-0"
-                style={{ color: 'var(--apple-green-graphic)' }}
-                aria-hidden="true"
-              />
-            )}
-            <span
-              className="truncate font-medium"
-              style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}
-            >
-              {hasSyncIssues
-                ? `수집 대기 ${issueItems.length} · ${syncStatus.length - issueItems.length}/${syncStatus.length} 정상`
-                : '수집 정상'}
-            </span>
-          </span>
-          {syncExpanded ? (
-            <ChevronUp size={14} strokeWidth={1.5} style={{ color: 'var(--apple-label-tertiary)' }} aria-hidden="true" />
-          ) : (
-            <ChevronDown size={14} strokeWidth={1.5} style={{ color: 'var(--apple-label-tertiary)' }} aria-hidden="true" />
-          )}
-        </button>
-
-        {syncExpanded && (
-          <div className="card mt-1.5 overflow-hidden px-4 pb-3">
-            <ul className="m-0 flex list-none flex-col p-0">
-              {syncStatus.map((item, idx) => {
-                const isOk = item.status === 'OK';
-                return (
-                  <li
-                    key={item.source}
-                    className="flex flex-col gap-1 py-2.5"
-                    style={{ borderTop: idx === 0 ? 'none' : '1px solid var(--apple-separator)' }}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <span className="block font-medium" style={{ fontSize: 'var(--text-subhead)' }}>
-                          {getSyncSourceLabel(item.source)}
-                        </span>
-                        <span
-                          className="numeric block"
-                          style={{
-                            fontSize: 'var(--text-caption)',
-                            color: 'var(--apple-label-tertiary)',
-                            textAlign: 'left',
-                          }}
-                        >
-                          {formatKstShort(item.lastSyncAtKst)} · {item.itemCount}건
-                        </span>
-                      </div>
-                      <span
-                        className="shrink-0 font-medium"
-                        style={{
-                          fontSize: 'var(--text-caption)',
-                          color: isOk ? 'var(--apple-green-text)' : 'var(--apple-orange-text)',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {getSyncStatusLabel(item.status)}
-                      </span>
-                    </div>
-                    {!isOk && (
-                      <p
-                        className="m-0"
-                        style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}
-                      >
-                        {getSyncRecoveryGuide(item.status)}
-                      </p>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            {hasSyncIssues && onGoToListings && (
-              <div className="pt-2" style={{ borderTop: '1px solid var(--apple-separator)' }}>
-                <button
-                  type="button"
-                  onClick={onGoToListings}
-                  className="apple-btn-secondary apple-pressable w-full"
-                  style={{ fontSize: 'var(--text-caption)' }}
-                >
-                  매물 탭에서 직접 호가·실거래 등록하기
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
       {/* 데스크톱 2컬럼 레이아웃 (#17) */}
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-5">
         <div className="flex flex-col gap-5 lg:col-span-7">
@@ -488,25 +390,6 @@ export function Tab1Briefing({
           ) : (
             <>
             <section className="card overflow-hidden" aria-label="포레온 59㎡ 대 84㎡ 핵심 비교">
-              {/* #1 자연어 1줄 브리핑 */}
-              <div
-                className="px-4 py-3"
-                style={{
-                  borderBottom: '1px solid var(--apple-separator)',
-                  background: 'var(--apple-bg-elevated-secondary)',
-                }}
-              >
-                <p
-                  className="m-0 font-medium leading-relaxed"
-                  style={{
-                    fontSize: 'var(--text-subhead)',
-                    color: 'var(--apple-label-primary)',
-                  }}
-                >
-                  {naturalSummary}
-                </p>
-              </div>
-
               <div className="grid grid-cols-2">
                 {(
                   [
@@ -1237,6 +1120,35 @@ export function Tab1Briefing({
           </section>
         </div>
       </div>
+
+      {/* #1 실행 시 1회만 노출되는 오늘의 브리핑 팝업 (첫 화면 공간 차지 없음) */}
+      <SheetDialog
+        open={launchBriefingOpen}
+        title="오늘의 브리핑"
+        onClose={() => setLaunchBriefingOpen(false)}
+      >
+        <div className="flex flex-col gap-4">
+          <div className="card p-4">
+            <p
+              className="m-0 font-medium leading-relaxed"
+              style={{ fontSize: 'var(--text-body)', color: 'var(--apple-label-primary)' }}
+            >
+              {naturalSummary}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('light');
+              setLaunchBriefingOpen(false);
+            }}
+            className="apple-btn-primary apple-pressable w-full"
+            style={{ minHeight: 'var(--touch-min)', fontSize: 'var(--text-body)' }}
+          >
+            확인
+          </button>
+        </div>
+      </SheetDialog>
     </div>
   );
 }

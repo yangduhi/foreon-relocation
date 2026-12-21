@@ -6,7 +6,9 @@ import {
   formatSpouseName,
   getAgencyLabel,
   getOccupancyLabel,
+  getSyncSourceLabel,
   getSyncStatusLabel,
+  isSupersededNaverVm,
   sanitizeExternalUrl,
 } from './format';
 
@@ -47,4 +49,29 @@ test('formatSpouseName normalizes legacy spouse codes and labels', () => {
   assert.equal(formatSpouseName('SPOUSE_A 수정'), '양두희 수정');
   assert.equal(formatSpouseName('', 'SPOUSE_B'), '최수인');
   assert.equal(formatSpouseName('양두희'), '양두희');
+});
+
+test('getSyncSourceLabel covers NAVER_VM and unknown sources without blank titles', () => {
+  assert.equal(getSyncSourceLabel('NAVER_PC'), '네이버 호가 (집 PC)');
+  assert.equal(getSyncSourceLabel('NAVER_VM'), '네이버 호가 (클라우드)');
+  assert.equal(getSyncSourceLabel('UNKNOWN_SRC'), 'UNKNOWN_SRC');
+
+  const items = [
+    {
+      source: 'NAVER_VM' as const,
+      status: 'BLOCKED_403_429' as const,
+      lastSyncAtKst: '2026-12-22T07:37:00+09:00',
+      message: '',
+      itemCount: 0,
+    },
+    {
+      source: 'NAVER_PC' as const,
+      status: 'OK' as const,
+      lastSyncAtKst: '2026-12-22T07:39:00+09:00',
+      message: '',
+      itemCount: 452,
+    },
+  ];
+  assert.equal(isSupersededNaverVm(items[0], items), true);
+  assert.equal(isSupersededNaverVm(items[1], items), false);
 });
