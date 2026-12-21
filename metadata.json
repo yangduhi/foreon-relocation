@@ -1,0 +1,8 @@
+{
+  "name": "고덕·포레온 갈아타기 상황판",
+  "description": "고덕센트럴아이파크(74A) 매도 후 올림픽파크포레온(59㎡·84㎡) 실거주 갈아타기 현황을 파악하는 부부 전용 모바일 상황판",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

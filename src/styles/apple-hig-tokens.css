@@ -1,0 +1,845 @@
+/* Apple HIG System Palette & Semantic Tokens (v5/04 Final Spec) */
+:root {
+  color-scheme: light dark;
+
+  /* Typography — Pretendard Variable + Apple SF System Fallback */
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif;
+
+  /* Fixed rem Type Scale (Operate Mode + Apple Optical Tracking) */
+  --text-kpi: 1.5rem;
+  --tracking-kpi: -0.02em;
+  --leading-kpi: 1.22;
+
+  --text-title: 1.0625rem;
+  --tracking-title: -0.015em;
+  --leading-title: 1.32;
+
+  --text-body: 0.9375rem;
+  --tracking-body: -0.005em;
+  --leading-body: 1.55;
+
+  --text-subhead: 0.8125rem;
+  --tracking-subhead: 0em;
+  --leading-subhead: 1.42;
+
+  --text-caption: 0.75rem;
+  --tracking-caption: 0.01em;
+  --leading-caption: 1.35;
+
+  /* Apple HIG System Grouped Backgrounds (Light) */
+  --apple-bg-grouped: #F2F2F7;
+  --apple-bg-secondary: #FFFFFF;
+  --apple-bg-tertiary: #E5E5EA;
+  --apple-bg-elevated: #FFFFFF;
+  --apple-bg-elevated-secondary: #F2F2F7;
+  --apple-scrim: rgba(0, 0, 0, 0.32);
+  --apple-chrome-translucent: rgba(249, 249, 249, 0.84);
+
+  /* Apple HIG System Labels & Controls (WCAG AA Verified) */
+  --apple-label-primary: #000000;
+  --apple-label-secondary: #59595E;
+  --apple-label-tertiary: #636366;
+  --apple-separator: rgba(60, 60, 67, 0.13);
+  --apple-border-control: rgba(60, 60, 67, 0.28);
+
+  /* Apple HIG System Accent (Role-separated) */
+  --apple-blue: #007AFF;
+  --apple-blue-button: #0055D4;
+  --apple-blue-text: #0055D4;
+  --apple-blue-tint: rgba(0, 122, 255, 0.10);
+
+  /* Apple HIG Semantic Status Colors */
+  --apple-green-graphic: #248A3D;
+  --apple-green-text: #15682B;
+  --apple-green-tint: rgba(52, 199, 89, 0.12);
+
+  --apple-orange-graphic: #B85000;
+  --apple-orange-text: #943F00;
+  --apple-orange-tint: rgba(255, 149, 0, 0.14);
+
+  --apple-red-graphic: #D70015;
+  --apple-red-text: #B3150E;
+  --apple-red-tint: rgba(255, 59, 48, 0.12);
+
+  /* Dynamic Type rem Spatial Grid & Touch Target */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --touch-min: 2.75rem;
+  --radius-control: 0.625rem;
+  --radius-card: 0.875rem;
+  --radius-sheet: 1.25rem;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --apple-bg-grouped: #000000;
+    --apple-bg-secondary: #1C1C1E;
+    --apple-bg-tertiary: #2C2C2E;
+    --apple-bg-elevated: #1C1C1E;
+    --apple-bg-elevated-secondary: #2C2C2E;
+    --apple-scrim: rgba(0, 0, 0, 0.55);
+    --apple-chrome-translucent: rgba(28, 28, 30, 0.84);
+
+    --apple-label-primary: #FFFFFF;
+    --apple-label-secondary: #C7C7CC;
+    --apple-label-tertiary: #A1A1A6;
+    --apple-separator: rgba(84, 84, 88, 0.42);
+    --apple-border-control: rgba(142, 142, 147, 0.48);
+
+    --apple-blue: #0A84FF;
+    --apple-blue-button: #0055D4;
+    --apple-blue-text: #64B5FF;
+    --apple-blue-tint: rgba(10, 132, 255, 0.18);
+
+    --apple-green-graphic: #30D158;
+    --apple-green-text: #30D158;
+    --apple-green-tint: rgba(48, 209, 88, 0.18);
+
+    --apple-orange-graphic: #FF9F0A;
+    --apple-orange-text: #FFB340;
+    --apple-orange-tint: rgba(255, 159, 10, 0.18);
+
+    --apple-red-graphic: #FF453A;
+    --apple-red-text: #FF8A84;
+    --apple-red-tint: rgba(255, 69, 58, 0.18);
+
+    --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* Browser Surface Craft */
+::selection {
+  background: var(--apple-blue-tint);
+  color: var(--apple-blue-text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--apple-blue);
+  outline-offset: 2px;
+}
+
+input,
+textarea {
+  caret-color: var(--apple-blue);
+}
+
+a {
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+  color: var(--apple-blue-text);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--apple-border-control) transparent;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  letter-spacing: var(--tracking-body);
+  line-height: var(--leading-body);
+  word-break: keep-all;
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label-primary);
+  margin: 0;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Apple Translucent Floating Chrome + Safe Area (Top Nav & Bottom Tab Bar ONLY) */
+.apple-header-bar {
+  padding-top: env(safe-area-inset-top);
+  background: var(--apple-chrome-translucent);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid var(--apple-separator);
+}
+
+.apple-tab-bar {
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--apple-chrome-translucent);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-top: 1px solid var(--apple-separator);
+}
+
+.apple-sheet-scroll {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.apple-dialog {
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: 100vw;
+  max-height: 100dvh;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  color: inherit;
+}
+
+.apple-dialog::backdrop {
+  background: var(--apple-scrim);
+}
+
+/* Interactive states (Instant feedback <= 100ms, distinct Default/Hover/Active/Focus/Disabled) */
+.apple-pressable {
+  min-height: var(--touch-min);
+  cursor: pointer;
+  transition: transform 90ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 120ms ease-out,
+    border-color 120ms ease-out,
+    opacity 90ms ease-out,
+    filter 120ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .apple-pressable:hover:not(:disabled) {
+    filter: brightness(0.95);
+  }
+}
+
+.apple-pressable:active:not(:disabled) {
+  transform: scale(0.97);
+  opacity: 0.9;
+}
+
+.apple-pressable:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.apple-tab-panel {
+  animation: apple-tab-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes apple-tab-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.apple-sheet-motion {
+  animation: apple-sheet-enter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.apple-sheet-motion.is-closing {
+  animation: apple-sheet-exit 180ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.apple-dialog-backdrop-anim {
+  animation: apple-fade-in 200ms ease-out both;
+}
+
+.apple-dialog-backdrop-anim.is-closing {
+  animation: apple-fade-out 180ms ease-in both;
+}
+
+@keyframes apple-sheet-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes apple-sheet-exit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.97);
+  }
+}
+
+@keyframes apple-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes apple-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes apple-spin {
+  to { transform: rotate(360deg); }
+}
+
+.apple-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: apple-spin 700ms linear infinite;
+  flex-shrink: 0;
+}
+
+.apple-progress-track {
+  height: 0.25rem;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--apple-bg-tertiary);
+}
+
+.apple-progress-fill {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  border-radius: 9999px;
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.card {
+  background: var(--apple-bg-secondary);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.apple-input {
+  background: var(--apple-bg-secondary);
+  color: var(--apple-label-primary);
+  border: 1px solid var(--apple-border-control);
+  border-radius: var(--radius-control);
+  min-height: var(--touch-min);
+}
+
+.apple-input:focus-visible {
+  outline: 2px solid var(--apple-blue);
+  outline-offset: 0;
+  border-color: var(--apple-blue);
+}
+
+.input-error {
+  border: 1.5px solid var(--apple-red-text) !important;
+}
+
+.apple-btn-primary {
+  background: var(--apple-blue-button);
+  color: #FFFFFF;
+  border: none;
+  border-radius: var(--radius-control);
+  min-height: var(--touch-min);
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .apple-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+}
+
+.apple-btn-secondary {
+  background: var(--apple-bg-tertiary);
+  color: var(--apple-label-primary);
+  border: 1px solid var(--apple-border-control);
+  border-radius: var(--radius-control);
+  min-height: var(--touch-min);
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .apple-btn-secondary:hover:not(:disabled) {
+    border-color: var(--apple-label-tertiary);
+  }
+}
+
+.apple-pill-blue {
+  background: var(--apple-blue-tint);
+  color: var(--apple-blue-text);
+}
+
+.apple-pill-green {
+  background: var(--apple-green-tint);
+  color: var(--apple-green-text);
+}
+
+.apple-pill-orange {
+  background: var(--apple-orange-tint);
+  color: var(--apple-orange-text);
+}
+
+.apple-pill-red {
+  background: var(--apple-red-tint);
+  color: var(--apple-red-text);
+}
+
+.apple-pill-neutral {
+  background: var(--apple-bg-tertiary);
+  color: var(--apple-label-secondary);
+}
+
+.skeleton {
+  background: var(--apple-bg-tertiary);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+  border-radius: var(--radius-control);
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.apple-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.apple-table th,
+.apple-table td {
+  border-left: none;
+  border-right: none;
+}
+
+/* Accessibility Media Queries */
+@media (prefers-reduced-transparency: reduce) {
+  .apple-header-bar,
+  .apple-tab-bar {
+    background: var(--apple-bg-secondary);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apple-pressable:active:not(:disabled) {
+    transform: none;
+  }
+  .skeleton {
+    animation: none;
+  }
+  .apple-sheet-motion {
+    transition: opacity 160ms ease-out !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .card,
+  input,
+  select,
+  button {
+    border: 1.5px solid var(--apple-border-control);
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+  .card,
+  tr {
+    break-inside: avoid;
+    box-shadow: none !important;
+    border: 1px solid #C6C6C8;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+  th,
+  td {
+    border-left: none;
+    border-right: none;
+    border-bottom: 1px solid #C6C6C8;
+  }
+}
+
+/* =========================================================================
+ * Fullscreen Liquid Glass Login Screen (iOS 26 + Emil Kowalski Motion)
+ * ========================================================================= */
+html:has(.foreon-login-root) {
+  scrollbar-gutter: auto;
+  overflow: hidden;
+  background: #070c18;
+}
+
+.foreon-login-root {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(180deg, #070c18 0%, #0d1526 100%);
+  color: #ffffff;
+  transition: opacity 350ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 350ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.foreon-login-root.is-exiting {
+  opacity: 0;
+  transform: scale(1.02);
+  pointer-events: none;
+}
+
+.foreon-login-parallax {
+  position: absolute;
+  inset: -12px;
+  pointer-events: none;
+  transform: translate3d(var(--px, 0px), var(--py, 0px), 0);
+  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.foreon-login-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transform: scale(1);
+  animation: foreon-bg-settle 1400ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform;
+}
+
+.foreon-login-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 11, 22, 0.58) 0%,
+    rgba(6, 11, 22, 0.12) 45%,
+    rgba(6, 11, 22, 0.68) 100%
+  );
+}
+
+.foreon-login-bi-wrap {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding-top: max(calc(env(safe-area-inset-top) + 18dvh), 20dvh);
+  padding-left: 24px;
+  padding-right: 24px;
+  animation: foreon-bi-enter 650ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+  will-change: opacity, transform, filter;
+}
+
+.foreon-login-bi-trigger {
+  background: transparent;
+  border: none;
+  padding: 12px 16px;
+  margin: 0;
+  cursor: pointer;
+  color: #ffffff;
+  filter: drop-shadow(0 2px 16px rgba(0, 0, 0, 0.35));
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.foreon-login-bi-trigger:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.72);
+  outline-offset: 6px;
+  border-radius: 12px;
+}
+
+.foreon-login-bottom {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-left: 24px;
+  padding-right: 24px;
+  padding-bottom: max(2.25rem, calc(env(safe-area-inset-bottom) + 1.25rem));
+  animation: foreon-cta-enter 550ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
+  will-change: opacity, transform;
+}
+
+.foreon-login-btn-parallax {
+  width: min(268px, calc(100% - 28px));
+  transform: translate3d(var(--bx, 0px), var(--by, 0px), 0);
+  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.foreon-glass-btn {
+  --mx: 50%;
+  --my: 50%;
+  position: relative;
+  width: 100%;
+  height: 54px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 8px 32px rgba(0, 0, 0, 0.38);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  user-select: none;
+  cursor: pointer;
+  transform: scale(1);
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 120ms ease-out,
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.foreon-glass-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    180px circle at var(--mx) var(--my),
+    rgba(255, 255, 255, 0.24),
+    rgba(255, 255, 255, 0) 68%
+  );
+  transition: opacity 220ms ease-out;
+}
+
+.foreon-glass-btn::after {
+  content: "";
+  position: absolute;
+  top: -40%;
+  bottom: -40%;
+  left: -60%;
+  width: 48%;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.36) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  animation: foreon-glass-sheen 900ms cubic-bezier(0.22, 1, 0.36, 1) 860ms both;
+}
+
+.foreon-glass-btn.is-sheen-hover::after {
+  animation: foreon-glass-sheen-replay 780ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.foreon-glass-btn:hover {
+  background: rgba(255, 255, 255, 0.20);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .foreon-glass-btn:hover::before {
+    opacity: 1;
+  }
+}
+
+.foreon-glass-btn:active,
+.foreon-glass-btn.is-pressed {
+  transform: scale(0.97);
+  border-color: rgba(255, 255, 255, 0.56);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 6px 24px rgba(0, 0, 0, 0.42);
+  transition-duration: 120ms;
+  transition-timing-function: ease-out;
+}
+
+.foreon-glass-btn:focus-within {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 3px;
+}
+
+.foreon-glass-gis-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  opacity: 0.001;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.foreon-glass-gis-overlay > * {
+  transform: scale(1.12, 1.55);
+  transform-origin: center center;
+}
+
+.foreon-glass-gis-overlay iframe {
+  cursor: pointer !important;
+}
+
+.foreon-login-error {
+  max-width: 320px;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #ffd1ce;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+  padding: 6px 14px;
+  border-radius: 9999px;
+  background: rgba(179, 21, 14, 0.48);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 138, 132, 0.42);
+}
+
+.foreon-login-pin-link {
+  background: transparent;
+  border: none;
+  padding: 8px 14px;
+  min-height: 40px;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.82);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  transition: opacity 150ms ease-out;
+}
+
+.foreon-login-pin-link:hover {
+  color: #ffffff;
+}
+
+@keyframes foreon-bg-settle {
+  from {
+    transform: scale(1.06);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes foreon-bi-enter {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes foreon-cta-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes foreon-glass-sheen {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  }
+  100% {
+    transform: translate3d(420%, 0, 0) skewX(-18deg);
+  }
+}
+
+@keyframes foreon-glass-sheen-replay {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  }
+  100% {
+    transform: translate3d(420%, 0, 0) skewX(-18deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .foreon-login-root {
+    transition: opacity 180ms ease-out;
+  }
+  .foreon-login-root.is-exiting {
+    transform: none;
+  }
+  .foreon-login-parallax,
+  .foreon-login-btn-parallax {
+    transform: none !important;
+    transition: none !important;
+  }
+  .foreon-login-bg-img {
+    animation: none !important;
+    transform: none !important;
+  }
+  .foreon-login-bi-wrap,
+  .foreon-login-bottom,
+  .apple-tab-panel {
+    animation: foreon-reduced-fade 200ms ease-out both !important;
+    filter: none !important;
+  }
+  .foreon-glass-btn::before,
+  .foreon-glass-btn::after {
+    display: none !important;
+  }
+  .foreon-glass-btn:active,
+  .foreon-glass-btn.is-pressed {
+    transform: none !important;
+  }
+}
+
+@keyframes foreon-reduced-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
