@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  ArrowUpDown,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -9,7 +10,8 @@ import {
   SlidersHorizontal,
   Star,
 } from 'lucide-react';
-import type { CreateListingInput } from '../services/apiClient';
+import { type AreaBandKey, isForeonComplex, isInAreaBand } from '../domain/schema';
+import type { CreateListingInput } from '../ports';
 import { parseListingText } from '../services/regexListingParser';
 import type {
   AssetProfile,
@@ -36,6 +38,12 @@ import {
   getSyncStatusLabel,
   sanitizeExternalUrl,
 } from '../utils/format';
+import {
+  getListingSortLabel,
+  LISTING_SORT_OPTIONS,
+  type ListingSortKey,
+  sortListings,
+} from '../utils/listingSort';
 import { NumericManwonInput } from './shared/NumericManwonInput';
 import { SheetDialog } from './shared/SheetDialog';
 
@@ -136,6 +144,7 @@ export function Tab2Listings({
   const [liveInOnly, setLiveInOnly] = useState(true);
   const [priceDropOnly, setPriceDropOnly] = useState(false);
   const [includeInactive, setIncludeInactive] = useState(false);
+  const [sortKey, setSortKey] = useState<ListingSortKey>('PRICE_ASC');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(20);
 
@@ -217,28 +226,30 @@ export function Tab2Listings({
       if (!includeInactive && !item.isActive) return false;
       return true;
     });
-    const pickPrice = (min: number, max: number) => {
-      const group = allActive.filter((l) => l.areaM2 >= min && l.areaM2 <= max);
+    const pickBand = (band: AreaBandKey) => {
+      const group = allActive.filter((l) => isInAreaBand(l.areaM2, band));
       const validPrices = group.map((l) => l.priceManwon).filter((p) => p > 0);
-      return validPrices.length > 0 ? Math.min(...validPrices) : 0;
+      return {
+        count: filteredBase.filter((l) => isInAreaBand(l.areaM2, band)).length,
+        allCount: group.length,
+        minPrice: validPrices.length > 0 ? Math.min(...validPrices) : 0,
+      };
     };
     const filteredBase = allActive.filter((item) => {
       if (liveInOnly && item.occupancyStatus === 'TENANT_BLOCKED') return false;
       if (priceDropOnly && getPriceDelta(item).tone !== 'down') return false;
       return true;
     });
-    const pickCount = (min: number, max: number) =>
-      filteredBase.filter((l) => l.areaM2 >= min && l.areaM2 <= max).length;
     return {
       all: filteredBase.length,
-      a59: { count: pickCount(57, 62), allCount: allActive.filter((l) => l.areaM2 >= 57 && l.areaM2 <= 62).length, minPrice: pickPrice(57, 62) },
-      a74: { count: pickCount(72, 77), allCount: allActive.filter((l) => l.areaM2 >= 72 && l.areaM2 <= 77).length, minPrice: pickPrice(72, 77) },
-      a84: { count: pickCount(82, 87), allCount: allActive.filter((l) => l.areaM2 >= 82 && l.areaM2 <= 87).length, minPrice: pickPrice(82, 87) },
+      a59: pickBand('A59'),
+      a74: pickBand('A74'),
+      a84: pickBand('A84'),
     };
   }, [listings, includeInactive, liveInOnly, priceDropOnly]);
 
   const filteredListings = useMemo(() => {
-    return listings.filter((item) => {
+    const filtered = listings.filter((item) => {
       if (!includeInactive && !item.isActive) return false;
       if (liveInOnly && item.occupancyStatus === 'TENANT_BLOCKED') return false;
       if (priceDropOnly && getPriceDelta(item).tone !== 'down') return false;
@@ -246,9 +257,9 @@ export function Tab2Listings({
       const isXi = isGodeokXiListing(item);
       if (segment === 'GODEOK_XI_REF') {
         if (!isXi) return false;
-        if (xiAreaSub === '59') return item.areaM2 >= 57 && item.areaM2 <= 62;
-        if (xiAreaSub === '74') return item.areaM2 >= 72 && item.areaM2 <= 77;
-        if (xiAreaSub === '84') return item.areaM2 >= 82 && item.areaM2 <= 87;
+        if (xiAreaSub === '59') return isInAreaBand(item.areaM2, 'A59');
+        if (xiAreaSub === '74') return isInAreaBand(item.areaM2, 'A74');
+        if (xiAreaSub === '84') return isInAreaBand(item.areaM2, 'A84');
         return true;
       }
 
@@ -259,18 +270,19 @@ export function Tab2Listings({
         return isGodeok74Listing(item);
       }
       if (segment === 'FOREON_59') {
-        return item.complex === 'OLYMPIC_PARK_FOREON' && item.areaM2 >= 57 && item.areaM2 <= 62;
+        return isForeonComplex(item.complex) && isInAreaBand(item.areaM2, 'A59');
       }
       if (segment === 'FOREON_84') {
-        return item.complex === 'OLYMPIC_PARK_FOREON' && item.areaM2 >= 82 && item.areaM2 <= 87;
+        return isForeonComplex(item.complex) && isInAreaBand(item.areaM2, 'A84');
       }
       return true;
     });
-  }, [listings, segment, xiAreaSub, liveInOnly, priceDropOnly, includeInactive]);
+    return sortListings(filtered, sortKey);
+  }, [listings, segment, xiAreaSub, liveInOnly, priceDropOnly, includeInactive, sortKey]);
 
   useEffect(() => {
     setVisibleCount(20);
-  }, [segment, xiAreaSub, liveInOnly, priceDropOnly, includeInactive]);
+  }, [segment, xiAreaSub, liveInOnly, priceDropOnly, includeInactive, sortKey]);
 
   const visibleListings = useMemo(
     () => filteredListings.slice(0, visibleCount),
@@ -286,8 +298,9 @@ export function Tab2Listings({
     if (priceDropOnly) items.push('호가 인하');
     if (includeInactive) items.push('완료 포함');
     if (!liveInOnly) items.push('전세 승계 포함');
+    if (sortKey !== 'PRICE_ASC') items.push(getListingSortLabel(sortKey));
     return items;
-  }, [segment, xiAreaSub, liveInOnly, priceDropOnly, includeInactive]);
+  }, [segment, xiAreaSub, liveInOnly, priceDropOnly, includeInactive, sortKey]);
 
   const resetAllFilters = () => {
     setSegment('ALL');
@@ -295,6 +308,7 @@ export function Tab2Listings({
     setLiveInOnly(true);
     setPriceDropOnly(false);
     setIncludeInactive(false);
+    setSortKey('PRICE_ASC');
   };
 
   const naverSync = syncStatus.find((s) => s.source === 'NAVER_PC');
@@ -624,29 +638,61 @@ export function Tab2Listings({
           </div>
         )}
 
-        {activeFilterChips.length > 0 && (
-          <div className="flex w-full items-center justify-between gap-2 px-1">
+        <div className="flex w-full items-center justify-between gap-2 px-0.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <span
-              className="min-w-0 truncate"
-              style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}
+              className="min-w-0 truncate numeric"
+              style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)', textAlign: 'left' }}
             >
-              적용됨: {activeFilterChips.join(' · ')} ({filteredListings.length}건)
+              {activeFilterChips.length > 0
+                ? `${activeFilterChips.join(' · ')} · ${filteredListings.length}건`
+                : `전체 ${filteredListings.length}건`}
             </span>
-            <button
-              type="button"
-              onClick={resetAllFilters}
-              className="apple-pressable shrink-0 border-0 bg-transparent px-1 font-semibold"
+            {activeFilterChips.length > 0 && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="apple-pressable shrink-0 border-0 bg-transparent px-1 font-semibold"
+                style={{
+                  minHeight: 'var(--touch-min)',
+                  fontSize: 'var(--text-caption)',
+                  color: 'var(--apple-blue-text)',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                초기화
+              </button>
+            )}
+          </div>
+
+          <label
+            className="relative flex shrink-0 items-center gap-1 rounded-[0.625rem] px-2.5"
+            style={{
+              minHeight: 'var(--touch-min)',
+              background: 'var(--apple-bg-tertiary)',
+              color: 'var(--apple-label-primary)',
+            }}
+          >
+            <ArrowUpDown size={13} strokeWidth={1.7} style={{ color: 'var(--apple-label-secondary)' }} aria-hidden="true" />
+            <select
+              aria-label="매물 정렬 기준"
+              value={sortKey}
+              onChange={(e) => setSortKey(e.target.value as ListingSortKey)}
+              className="cursor-pointer appearance-none border-0 bg-transparent pr-1 font-medium outline-none"
               style={{
                 minHeight: 'var(--touch-min)',
                 fontSize: 'var(--text-caption)',
-                color: 'var(--apple-blue-text)',
-                whiteSpace: 'nowrap',
+                color: 'var(--apple-label-primary)',
               }}
             >
-              필터 초기화
-            </button>
-          </div>
-        )}
+              {LISTING_SORT_OPTIONS.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </section>
 
       {/* 3. Apple Stocks 스타일 매물 그룹 리스트 (행 탭 시 확장) */}

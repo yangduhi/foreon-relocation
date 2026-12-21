@@ -12,9 +12,9 @@ import {
   calcAcquisitionTax,
   calcComprehensiveHoldingTax2027,
   calcOneHouseJointCgt,
-  calcOverseasStockCgt,
   compareCoupleLoanStrategies,
   evaluateUpgradeAffordability,
+  normalizeRatios,
 } from '../engine/taxAndLoanEngine';
 import type {
   AppStateRecord,
@@ -184,10 +184,10 @@ export function Tab3Simulator({
         plannedSellYear: draftProfile.plannedSellYear,
         jointOwnershipRatio: draftProfile.jointOwnershipRatio,
         cashManwon: draftProfile.cashManwon,
-        overseasStockEvalManwon: draftProfile.overseasStockEvalManwon,
-        overseasStockCostManwon: draftProfile.overseasStockCostManwon,
-        overseasStockSplitAccounts: draftProfile.overseasStockSplitAccounts,
-        overseasStockSplitYears: draftProfile.overseasStockSplitYears,
+        overseasStockEvalManwon: 0,
+        overseasStockCostManwon: 0,
+        overseasStockSplitAccounts: false,
+        overseasStockSplitYears: false,
         targetBuyPriceManwon: targetContext.price,
         targetKbAssessedPriceManwon: targetContext.kb,
         targetExclusiveAreaM2: targetContext.areaM2,
@@ -278,17 +278,6 @@ export function Tab3Simulator({
     ]
   );
 
-  const stockTax = useMemo(
-    () =>
-      calcOverseasStockCgt(
-        draftProfile.overseasStockEvalManwon,
-        draftProfile.overseasStockCostManwon,
-        draftProfile.overseasStockSplitAccounts ? 2 : 1,
-        draftProfile.overseasStockSplitYears
-      ),
-    [draftProfile]
-  );
-
   const sensitivityGrid = useMemo(() => {
     if (!openMatrix || draftProfile.godeokBaselineSellManwon <= 0 || targetContext.price <= 0) {
       return null;
@@ -311,10 +300,10 @@ export function Tab3Simulator({
             plannedSellYear: draftProfile.plannedSellYear,
             jointOwnershipRatio: draftProfile.jointOwnershipRatio,
             cashManwon: draftProfile.cashManwon,
-            overseasStockEvalManwon: draftProfile.overseasStockEvalManwon,
-            overseasStockCostManwon: draftProfile.overseasStockCostManwon,
-            overseasStockSplitAccounts: draftProfile.overseasStockSplitAccounts,
-            overseasStockSplitYears: draftProfile.overseasStockSplitYears,
+            overseasStockEvalManwon: 0,
+            overseasStockCostManwon: 0,
+            overseasStockSplitAccounts: false,
+            overseasStockSplitYears: false,
             targetBuyPriceManwon: buy,
             targetKbAssessedPriceManwon: buy,
             targetExclusiveAreaM2: targetContext.areaM2,
@@ -353,7 +342,8 @@ export function Tab3Simulator({
       : evaluation.verdict === 'CONDITIONAL'
         ? 'var(--apple-orange-text)'
         : 'var(--apple-red-text)';
-  const ratioAPct = Math.round(draftProfile.jointOwnershipRatio[0] * 100);
+  const [normalizedRatioA] = normalizeRatios(draftProfile.jointOwnershipRatio);
+  const ratioAPct = Math.round(normalizedRatioA * 100);
   const totalIncome = draftProfile.husbandIncomeManwon + draftProfile.wifeIncomeManwon;
 
   return (
@@ -784,46 +774,12 @@ export function Tab3Simulator({
               </div>
 
               <NumericManwonInput
-                label="가용 현금"
+                label="가용 자금"
                 value={draftProfile.cashManwon}
                 onChange={(v) => onChangeProfile({ cashManwon: v })}
                 quickSteps={STEPS_LARGE}
                 disabled={isOfflineReadOnly}
               />
-              <NumericManwonInput
-                label="해외주식 평가액"
-                value={draftProfile.overseasStockEvalManwon}
-                onChange={(v) => onChangeProfile({ overseasStockEvalManwon: v })}
-                quickSteps={STEPS_SMALL}
-                disabled={isOfflineReadOnly}
-              />
-              <NumericManwonInput
-                label="해외주식 취득원가"
-                value={draftProfile.overseasStockCostManwon}
-                onChange={(v) => onChangeProfile({ overseasStockCostManwon: v })}
-                quickSteps={STEPS_SMALL}
-                disabled={isOfflineReadOnly}
-              />
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <label className="flex items-center gap-2" style={{ fontSize: 'var(--text-caption)' }}>
-                  <input
-                    type="checkbox"
-                    disabled={isOfflineReadOnly}
-                    checked={draftProfile.overseasStockSplitAccounts}
-                    onChange={(e) => onChangeProfile({ overseasStockSplitAccounts: e.target.checked })}
-                  />
-                  각자 계좌 공제
-                </label>
-                <label className="flex items-center gap-2" style={{ fontSize: 'var(--text-caption)' }}>
-                  <input
-                    type="checkbox"
-                    disabled={isOfflineReadOnly}
-                    checked={draftProfile.overseasStockSplitYears}
-                    onChange={(e) => onChangeProfile({ overseasStockSplitYears: e.target.checked })}
-                  />
-                  해넘김 분할 매도
-                </label>
-              </div>
             </div>
           )}
 
@@ -839,7 +795,7 @@ export function Tab3Simulator({
             }}
           >
             <span className="font-medium" style={{ fontSize: 'var(--text-body)' }}>
-              소득 · 신용 · 가정가
+              소득 · 신용
             </span>
             <span className="flex items-center gap-1.5">
               <span
@@ -889,36 +845,7 @@ export function Tab3Simulator({
                 quickSteps={STEPS_SMALL}
                 disabled={isOfflineReadOnly}
               />
-              <div className="flex flex-col gap-4 pt-3" style={{ borderTop: '1px solid var(--apple-separator)' }}>
-                <NumericManwonInput
-                  label="포레온 59㎡ 가정가"
-                  value={manualForeon59Manwon}
-                  onChange={onChangeManualForeon59}
-                  quickSteps={STEPS_LARGE}
-                  disabled={isOfflineReadOnly}
-                />
-                <NumericManwonInput
-                  label="포레온 84㎡ 가정가"
-                  value={manualForeon84Manwon}
-                  onChange={onChangeManualForeon84}
-                  quickSteps={STEPS_LARGE}
-                  disabled={isOfflineReadOnly}
-                />
-                <NumericManwonInput
-                  label="59㎡ 예상 공시가격"
-                  value={draftProfile.foreon59PublicPriceManwon}
-                  onChange={(v) => onChangeProfile({ foreon59PublicPriceManwon: v })}
-                  quickSteps={STEPS_LARGE}
-                  disabled={isOfflineReadOnly}
-                />
-                <NumericManwonInput
-                  label="84㎡ 예상 공시가격"
-                  value={draftProfile.foreon84PublicPriceManwon}
-                  onChange={(v) => onChangeProfile({ foreon84PublicPriceManwon: v })}
-                  quickSteps={STEPS_LARGE}
-                  disabled={isOfflineReadOnly}
-                />
-              </div>
+
             </div>
           )}
 
@@ -1243,54 +1170,7 @@ export function Tab3Simulator({
             </div>
           )}
 
-          {/* 해외주식 양도세 */}
-          <button
-            type="button"
-            onClick={() => setOpenTaxKey((k) => (k === 'stock' ? null : 'stock'))}
-            aria-expanded={openTaxKey === 'stock'}
-            className="apple-pressable flex w-full items-center justify-between gap-3 border-0 bg-transparent px-4 py-3.5 text-left"
-            style={{
-              borderTop: '1px solid var(--apple-separator)',
-              color: 'var(--apple-label-primary)',
-            }}
-          >
-            <div className="min-w-0">
-              <span className="block font-medium" style={{ fontSize: 'var(--text-subhead)' }}>
-                해외주식 양도세
-              </span>
-              <span className="block" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
-                22% 분리과세 · 공식
-              </span>
-            </div>
-            <span className="flex shrink-0 items-center gap-1.5">
-              <span className="numeric font-semibold" style={{ fontSize: 'var(--text-body)' }}>
-                {formatManwonShort(stockTax.totalTaxManwon)}
-              </span>
-              {openTaxKey === 'stock' ? (
-                <ChevronUp size={15} strokeWidth={1.75} style={{ color: 'var(--apple-label-tertiary)' }} aria-hidden="true" />
-              ) : (
-                <ChevronDown size={15} strokeWidth={1.75} style={{ color: 'var(--apple-label-tertiary)' }} aria-hidden="true" />
-              )}
-            </span>
-          </button>
-          {openTaxKey === 'stock' && (
-            <div
-              className="flex flex-col gap-1 px-4 pb-3.5 pt-2.5"
-              style={{
-                borderTop: '1px solid var(--apple-separator)',
-                fontSize: 'var(--text-caption)',
-                color: 'var(--apple-label-secondary)',
-              }}
-            >
-              <span>{stockTax.basis}</span>
-              <div className="flex justify-between pt-0.5">
-                <span>세후 순매도 가용액</span>
-                <span className="numeric font-semibold" style={{ color: 'var(--apple-green-text)' }}>
-                  {stockTax.netProceedsManwon.toLocaleString()}만
-                </span>
-              </div>
-            </div>
-          )}
+
         </div>
       </section>
 
@@ -1471,7 +1351,7 @@ export function Tab3Simulator({
       {/* Dirty Sticky Save / Discard Bar */}
       {isDirty && !isOfflineReadOnly && (
         <div
-          className="no-print fixed left-0 right-0 z-20 px-4 py-2.5"
+          className="fixed left-0 right-0 z-20 px-4 py-2.5"
           style={{
             bottom: 'calc(3.8125rem + env(safe-area-inset-bottom))',
             background: 'var(--apple-bg-elevated)',
@@ -1486,7 +1366,7 @@ export function Tab3Simulator({
               className="apple-btn-secondary apple-pressable px-3"
               style={{ fontSize: 'var(--text-subhead)' }}
             >
-              취소
+              편집 닫기
             </button>
             <button
               type="button"

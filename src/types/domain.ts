@@ -266,15 +266,6 @@ export interface ListingIngestInput {
 
 export type PolicyAlertInput = Omit<PolicyAlert, 'appliedVersion' | 'acknowledgedHashes'>;
 
-export interface FullDatabaseDump {
-  appState: AppStateRecord;
-  ruleConfigs: Array<RuleConfig & { isCurrent: boolean }>;
-  listings: ListingItem[];
-  policyAlerts: PolicyAlert[];
-  checklist: ChecklistItem[];
-  syncStatus: SyncStatusItem[];
-  activityLog: ActivityLogItem[];
-}
 
 export interface ApiErrorResponse {
   error:

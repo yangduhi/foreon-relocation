@@ -1,5 +1,6 @@
-import { Settings, WifiOff } from 'lucide-react';
+import { Moon, Settings, Sun, WifiOff } from 'lucide-react';
 import { IS_DEV_SANDBOX_ALLOWED } from '../config/env';
+import type { ThemeMode } from '../hooks/useThemeMode';
 import { formatSpouseName } from '../utils/format';
 
 interface HeaderBarProps {
@@ -8,6 +9,8 @@ interface HeaderBarProps {
   updatedAtKst: string;
   isOfflineReadOnly: boolean;
   isDevSandbox: boolean;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   onOpenSettings: () => void;
 }
 
@@ -16,10 +19,14 @@ export function HeaderBar({
   revision,
   isOfflineReadOnly,
   isDevSandbox,
+  theme,
+  onToggleTheme,
   onOpenSettings,
 }: HeaderBarProps) {
+  const isDark = theme === 'dark';
+
   return (
-    <header className="apple-header-bar no-print sticky top-0 z-30 w-full">
+    <header className="apple-header-bar sticky top-0 z-30 w-full">
       <div className="mx-auto flex w-full max-w-[680px] items-center justify-between gap-3 px-4 py-2">
         <div className="flex min-w-0 items-baseline gap-2">
           <h1
@@ -57,15 +64,33 @@ export function HeaderBar({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          aria-label="설정"
-          className="apple-pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0"
-          style={{ color: 'var(--apple-label-primary)' }}
-        >
-          <Settings size={20} strokeWidth={1.6} aria-hidden="true" />
-        </button>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
+            title={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
+            className="apple-pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0"
+            style={{ color: 'var(--apple-label-primary)' }}
+          >
+            {isDark ? (
+              <Sun size={19} strokeWidth={1.6} aria-hidden="true" />
+            ) : (
+              <Moon size={19} strokeWidth={1.6} aria-hidden="true" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="설정"
+            title="설정"
+            className="apple-pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0"
+            style={{ color: 'var(--apple-label-primary)' }}
+          >
+            <Settings size={20} strokeWidth={1.6} aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </header>
   );

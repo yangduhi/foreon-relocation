@@ -446,7 +446,7 @@ export function LoginGate({
                 onClick={onCancelAuth}
                 className="foreon-login-pin-link"
               >
-                취소
+                로그인 중단
               </button>
             )}
           </div>

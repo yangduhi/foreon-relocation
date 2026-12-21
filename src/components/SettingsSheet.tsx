@@ -3,14 +3,11 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Download,
   KeyRound,
   LogOut,
-  Printer,
   Trash2,
-  Upload,
 } from 'lucide-react';
-import type { ActivityLogItem, BootstrapResponse, FullDatabaseDump } from '../types/domain';
+import type { ActivityLogItem, BootstrapResponse } from '../types/domain';
 import {
   enableOfflineCacheWithPin,
   getOfflineCacheSavedAt,
@@ -31,8 +28,6 @@ interface SettingsSheetProps {
   isOfflineReadOnly: boolean;
   isDevSandbox: boolean;
   autoLoginEnabled?: boolean;
-  onDownloadBackup?: () => Promise<void>;
-  onRestoreBackup?: (payload: FullDatabaseDump) => Promise<void>;
   onLogoutAndWipe: () => void;
   onCacheStateChanged: (message: string) => void;
 }
@@ -45,8 +40,6 @@ export function SettingsSheet({
   isOfflineReadOnly,
   isDevSandbox,
   autoLoginEnabled = true,
-  onDownloadBackup,
-  onRestoreBackup,
   onLogoutAndWipe,
   onCacheStateChanged,
 }: SettingsSheetProps) {
@@ -60,13 +53,6 @@ export function SettingsSheet({
 
   const [showLogs, setShowLogs] = useState(false);
   const [showWipeConfirm, setShowWipeConfirm] = useState(false);
-  const [backupBusy, setBackupBusy] = useState(false);
-  const [restoreError, setRestoreError] = useState<string | null>(null);
-  const [pendingRestore, setPendingRestore] = useState<{
-    fileName: string;
-    payload: FullDatabaseDump;
-  } | null>(null);
-  const [restoreBusy, setRestoreBusy] = useState(false);
 
   const handleEnableCache = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,70 +94,6 @@ export function SettingsSheet({
     onCacheStateChanged('오프라인 캐시와 세션 키를 파기했습니다.');
   };
 
-  const handlePrint = () => {
-    onClose();
-    window.setTimeout(() => {
-      window.print();
-    }, 180);
-  };
-
-  const handleBackupClick = async () => {
-    if (!onDownloadBackup) return;
-    setBackupBusy(true);
-    try {
-      await onDownloadBackup();
-    } finally {
-      setBackupBusy(false);
-    }
-  };
-
-  const handleRestoreFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setRestoreError(null);
-    setPendingRestore(null);
-
-    if (file.size > 5 * 1024 * 1024) {
-      setRestoreError('5MB 이하 파일만 가능합니다.');
-      return;
-    }
-
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text) as { schemaVersion?: unknown; payload?: unknown };
-      if (parsed.schemaVersion !== 5 || !parsed.payload || typeof parsed.payload !== 'object') {
-        setRestoreError('schemaVersion 5 백업 파일이 아닙니다.');
-        return;
-      }
-      const payload = parsed.payload as Partial<FullDatabaseDump>;
-      if (!payload.appState || !Array.isArray(payload.listings) || !Array.isArray(payload.checklist)) {
-        setRestoreError('필수 항목이 누락된 파일입니다.');
-        return;
-      }
-      setPendingRestore({ fileName: file.name, payload: payload as FullDatabaseDump });
-    } catch {
-      setRestoreError('JSON 파일을 읽을 수 없습니다.');
-    }
-  };
-
-  const handleConfirmRestore = async () => {
-    if (!pendingRestore || !onRestoreBackup) return;
-    setRestoreBusy(true);
-    try {
-      await onRestoreBackup(pendingRestore.payload);
-      setPendingRestore(null);
-      setRestoreError(null);
-    } catch (err) {
-      setRestoreError(
-        err instanceof Error
-          ? err.message
-          : '백업을 복원하지 못했습니다. 파일 형식(버전 5 JSON)을 확인해 주세요.'
-      );
-    } finally {
-      setRestoreBusy(false);
-    }
-  };
 
   return (
     <SheetDialog open={open} title="설정" onClose={onClose} fullHeight>
@@ -392,120 +314,6 @@ export function SettingsSheet({
           onInstalled={() => onCacheStateChanged('홈 화면에 앱이 설치되었습니다.')}
         />
 
-        {/* 2. Backup & Print */}
-        <section className="flex flex-col gap-1.5">
-          <h3
-            className="m-0 px-1 font-semibold"
-            style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}
-          >
-            백업 · 인쇄
-          </h3>
-          <div className="card overflow-hidden">
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="apple-pressable flex w-full items-center justify-between border-0 bg-transparent px-4 py-3.5 text-left"
-              style={{ color: 'var(--apple-label-primary)' }}
-            >
-              <span className="flex items-center gap-2 font-medium" style={{ fontSize: 'var(--text-body)' }}>
-                <Printer size={16} strokeWidth={1.5} style={{ color: 'var(--apple-label-secondary)' }} aria-hidden="true" />
-                A4 리포트 인쇄 / PDF
-              </span>
-              <ChevronRight size={16} strokeWidth={1.75} style={{ color: 'var(--apple-label-tertiary)' }} aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              disabled={isOfflineReadOnly || isDevSandbox || backupBusy || !onDownloadBackup}
-              onClick={handleBackupClick}
-              className="apple-pressable flex w-full items-center justify-between border-0 bg-transparent px-4 py-3.5 text-left"
-              style={{
-                borderTop: '1px solid var(--apple-separator)',
-                color: 'var(--apple-label-primary)',
-              }}
-            >
-              <span className="flex items-center gap-2 font-medium" style={{ fontSize: 'var(--text-body)' }}>
-                <Download size={16} strokeWidth={1.5} style={{ color: 'var(--apple-label-secondary)' }} aria-hidden="true" />
-                JSON 백업 저장
-              </span>
-              <span style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
-                {isDevSandbox
-                  ? '실서버'
-                  : isOfflineReadOnly
-                    ? '오프라인'
-                    : backupBusy
-                      ? '준비 중'
-                      : '다운로드'}
-              </span>
-            </button>
-
-            <label
-              className={`apple-pressable flex w-full items-center justify-between px-4 py-3.5 ${
-                isOfflineReadOnly || !onRestoreBackup ? 'opacity-50' : 'cursor-pointer'
-              }`}
-              style={{
-                borderTop: '1px solid var(--apple-separator)',
-                color: 'var(--apple-label-primary)',
-              }}
-            >
-              <span className="flex items-center gap-2 font-medium" style={{ fontSize: 'var(--text-body)' }}>
-                <Upload size={16} strokeWidth={1.5} style={{ color: 'var(--apple-label-secondary)' }} aria-hidden="true" />
-                JSON 백업 복원
-              </span>
-              <span style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
-                {isOfflineReadOnly ? '오프라인' : '선택'}
-              </span>
-              <input
-                type="file"
-                accept="application/json,.json"
-                disabled={isOfflineReadOnly || !onRestoreBackup}
-                onChange={(e) => void handleRestoreFileChange(e)}
-                className="sr-only"
-              />
-            </label>
-
-            {restoreError && (
-              <p
-                role="alert"
-                className="m-0 px-4 pb-3"
-                style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-red-text)' }}
-              >
-                {restoreError}
-              </p>
-            )}
-
-            {pendingRestore && (
-              <div
-                className="flex flex-col gap-2 px-4 pb-3.5 pt-3"
-                style={{ borderTop: '1px solid var(--apple-separator)' }}
-              >
-                <p className="m-0 font-medium" style={{ fontSize: 'var(--text-caption)' }}>
-                  {pendingRestore.fileName} · 매물 {pendingRestore.payload.listings.length} · 체크 {pendingRestore.payload.checklist.length}
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    disabled={restoreBusy}
-                    onClick={() => setPendingRestore(null)}
-                    className="apple-btn-secondary apple-pressable"
-                    style={{ fontSize: 'var(--text-caption)' }}
-                  >
-                    취소
-                  </button>
-                  <button
-                    type="button"
-                    disabled={restoreBusy}
-                    onClick={() => void handleConfirmRestore()}
-                    className="apple-btn-primary apple-pressable"
-                    style={{ fontSize: 'var(--text-caption)' }}
-                  >
-                    {restoreBusy ? '복원 중...' : '복원 실행'}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
 
         {/* 3. Audit Log */}
         <section className="card overflow-hidden">

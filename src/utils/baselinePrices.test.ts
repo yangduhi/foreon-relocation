@@ -72,12 +72,12 @@ function makeListing(
   };
 }
 
-test('isGodeok74Area strictly matches 73~76.5m2', () => {
-  assert.equal(isGodeok74Area(72.9), false);
-  assert.equal(isGodeok74Area(73), true);
+test('isGodeok74Area matches unified wide band 72~77m2', () => {
+  assert.equal(isGodeok74Area(71.9), false);
+  assert.equal(isGodeok74Area(72), true);
   assert.equal(isGodeok74Area(74.9), true);
-  assert.equal(isGodeok74Area(76.5), true);
-  assert.equal(isGodeok74Area(76.6), false);
+  assert.equal(isGodeok74Area(77), true);
+  assert.equal(isGodeok74Area(77.1), false);
 });
 
 test('isGodeok74Listing includes 74A/74B in 73~76.5m2 and Worker-normalized typeLabel=74A while excluding Godeok Xi', () => {
@@ -195,11 +195,11 @@ test('computeGodeok74SummaryPrices handles string numeric fields and SQLite bool
   assert.equal(stats.lowestAskingManwon, 183500);
 });
 
-test('computeGodeok74SummaryPrices falls back to all 73~76.5m2 when typeLabel is omitted', () => {
+test('computeGodeok74SummaryPrices falls back to all 72~77m2 when typeLabel is omitted', () => {
   const listings: ListingItem[] = [
-    makeListing({ id: 'b1', complex: 'GODEOK_CENTRAL_IPARK', areaM2: 73.0, priceManwon: 183000 }),
-    makeListing({ id: 'b2', complex: 'GODEOK_CENTRAL_IPARK', areaM2: 76.5, priceManwon: 187000 }),
-    makeListing({ id: 'out', complex: 'GODEOK_CENTRAL_IPARK', areaM2: 72.5, priceManwon: 160000 }),
+    makeListing({ id: 'b1', complex: 'GODEOK_CENTRAL_IPARK', areaM2: 72.0, priceManwon: 183000 }),
+    makeListing({ id: 'b2', complex: 'GODEOK_CENTRAL_IPARK', areaM2: 77.0, priceManwon: 187000 }),
+    makeListing({ id: 'out', complex: 'GODEOK_CENTRAL_IPARK', areaM2: 71.5, priceManwon: 160000 }),
   ];
 
   const stats = computeGodeok74SummaryPrices(listings);

@@ -18,7 +18,7 @@ const TABS: Array<{ id: AppTabId; label: string; icon: React.ComponentType<{ siz
 export function BottomTabBar({ activeTab, onSelectTab }: BottomTabBarProps) {
   return (
     <nav
-      className="apple-tab-bar no-print fixed bottom-0 left-0 right-0 z-30"
+      className="apple-tab-bar fixed bottom-0 left-0 right-0 z-30"
       aria-label="주요 화면 이동"
     >
       <div className="mx-auto grid w-full max-w-[680px] grid-cols-4 px-1 pt-1">

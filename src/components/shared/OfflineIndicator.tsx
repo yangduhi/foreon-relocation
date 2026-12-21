@@ -12,7 +12,7 @@ export function OfflineIndicator() {
     <div
       role="status"
       aria-live="polite"
-      className="no-print pointer-events-none fixed left-4 right-4 z-40 flex justify-center"
+      className="pointer-events-none fixed left-4 right-4 z-40 flex justify-center"
       style={{ top: 'calc(3.5rem + env(safe-area-inset-top))' }}
     >
       <div

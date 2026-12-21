@@ -1,3 +1,4 @@
+import { type ClockPort, systemClock } from '../ports';
 import type {
   AffordabilityVerdict,
   BorrowerStrategyType,
@@ -54,8 +55,8 @@ export function formatManwonShort(manwon: number): string {
 /**
  * 현재 KST RFC 3339 문자열 (YYYY-MM-DDTHH:mm:ss+09:00)
  */
-export function nowKstIso(): string {
-  const kstMs = Date.now() + 9 * 60 * 60 * 1000;
+export function nowKstIso(clock: ClockPort = systemClock): string {
+  const kstMs = clock.nowMs() + 9 * 60 * 60 * 1000;
   const iso = new Date(kstMs).toISOString().slice(0, 19);
   return `${iso}+09:00`;
 }

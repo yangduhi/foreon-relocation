@@ -40,6 +40,7 @@ interface Tab1BriefingProps {
   isOfflineReadOnly: boolean;
   onAcknowledgeBriefing: () => Promise<void>;
   onGoToSimulator: () => void;
+  onGoToListings?: () => void;
   onOpenPolicyRadar: () => void;
 }
 
@@ -55,10 +56,22 @@ export function Tab1Briefing({
   isOfflineReadOnly,
   onAcknowledgeBriefing,
   onGoToSimulator,
+  onGoToListings,
   onOpenPolicyRadar,
 }: Tab1BriefingProps) {
   const [syncExpanded, setSyncExpanded] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [showAllDeals, setShowAllDeals] = useState(false);
+
+  const realDeals = useMemo(() => {
+    return listings
+      .filter((l) => l.dataSource === 'MOLIT_OFFICIAL' && l.priceManwon > 0)
+      .sort((a, b) =>
+        String(b.dealOrAskingDate ?? b.observedAtKst ?? '').localeCompare(
+          String(a.dealOrAskingDate ?? a.observedAtKst ?? '')
+        )
+      );
+  }, [listings]);
   const [detailUnit, setDetailUnit] = useState<'59' | '84'>('59');
   const [briefingSaving, setBriefingSaving] = useState(false);
 
@@ -95,10 +108,10 @@ export function Tab1Briefing({
         plannedSellYear: assetProfile.plannedSellYear,
         jointOwnershipRatio: assetProfile.jointOwnershipRatio,
         cashManwon: assetProfile.cashManwon,
-        overseasStockEvalManwon: assetProfile.overseasStockEvalManwon,
-        overseasStockCostManwon: assetProfile.overseasStockCostManwon,
-        overseasStockSplitAccounts: assetProfile.overseasStockSplitAccounts,
-        overseasStockSplitYears: assetProfile.overseasStockSplitYears,
+        overseasStockEvalManwon: 0,
+        overseasStockCostManwon: 0,
+        overseasStockSplitAccounts: false,
+        overseasStockSplitYears: false,
         targetBuyPriceManwon: prices.foreon59BuyManwon,
         targetKbAssessedPriceManwon: prices.foreon59KbManwon,
         targetExclusiveAreaM2: 59,
@@ -132,10 +145,10 @@ export function Tab1Briefing({
         plannedSellYear: assetProfile.plannedSellYear,
         jointOwnershipRatio: assetProfile.jointOwnershipRatio,
         cashManwon: assetProfile.cashManwon,
-        overseasStockEvalManwon: assetProfile.overseasStockEvalManwon,
-        overseasStockCostManwon: assetProfile.overseasStockCostManwon,
-        overseasStockSplitAccounts: assetProfile.overseasStockSplitAccounts,
-        overseasStockSplitYears: assetProfile.overseasStockSplitYears,
+        overseasStockEvalManwon: 0,
+        overseasStockCostManwon: 0,
+        overseasStockSplitAccounts: false,
+        overseasStockSplitYears: false,
         targetBuyPriceManwon: prices.foreon84BuyManwon,
         targetKbAssessedPriceManwon: prices.foreon84KbManwon,
         targetExclusiveAreaM2: 84,
@@ -383,7 +396,7 @@ export function Tab1Briefing({
                   <div className="flex items-center justify-between">
                     <span style={{ color: 'var(--apple-label-tertiary)' }}>과부족</span>
                     <span
-                      className="numeric font-semibold"
+                      className="numeric text-right font-semibold"
                       style={{
                         color:
                           col.price <= 0
@@ -470,6 +483,101 @@ export function Tab1Briefing({
               </li>
             ))}
           </ul>
+
+          <div
+            className="mt-3 pt-2.5"
+            style={{ borderTop: '1px solid var(--apple-separator)' }}
+          >
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span
+                className="font-semibold"
+                style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-primary)' }}
+              >
+                실거래 파싱 결과 ({realDeals.length}건)
+              </span>
+              {realDeals.length > 5 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllDeals((v) => !v)}
+                  className="apple-pressable flex items-center border-0 bg-transparent px-2 font-medium"
+                  style={{
+                    minHeight: 'var(--touch-min)',
+                    fontSize: 'var(--text-caption)',
+                    color: 'var(--apple-blue-text)',
+                  }}
+                >
+                  {showAllDeals ? '실거래 접기' : `실거래 전체 ${realDeals.length}건 보기`}
+                </button>
+              )}
+            </div>
+            {realDeals.length === 0 ? (
+              <div className="flex items-center justify-between gap-3 py-1">
+                <p
+                  className="m-0"
+                  style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}
+                >
+                  아직 수집된 실거래 내역이 없습니다. 매물 탭에서 직접 등록할 수 있습니다.
+                </p>
+                {onGoToListings && (
+                  <button
+                    type="button"
+                    onClick={onGoToListings}
+                    className="apple-pressable shrink-0 rounded-lg border-0 px-2.5 font-medium"
+                    style={{
+                      minHeight: 'var(--touch-min)',
+                      fontSize: 'var(--text-caption)',
+                      background: 'var(--apple-fill-tertiary)',
+                      color: 'var(--apple-blue-text)',
+                    }}
+                  >
+                    매물 탭 이동
+                  </button>
+                )}
+              </div>
+            ) : (
+              <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                {(showAllDeals ? realDeals : realDeals.slice(0, 5)).map((deal) => {
+                  const complexLabel =
+                    deal.complex === 'OLYMPIC_PARK_FOREON'
+                      ? '포레온'
+                      : deal.complex === 'GODEOK_XI_REFERENCE'
+                        ? '고덕자이(참고)'
+                        : '고덕센트럴';
+                  const areaLabel = deal.typeLabel?.trim() || `${Math.round(deal.areaM2)}㎡`;
+                  return (
+                    <li
+                      key={deal.id}
+                      className="flex items-center justify-between gap-2 py-0.5"
+                      style={{ fontSize: 'var(--text-caption)' }}
+                    >
+                      <span
+                        className="min-w-0 truncate"
+                        style={{ color: 'var(--apple-label-secondary)' }}
+                      >
+                        {complexLabel} {areaLabel} · {deal.building || '-'} {deal.floorInfo ? `(${deal.floorInfo})` : ''}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {deal.dealOrAskingDate && (
+                          <span
+                            className="numeric"
+                            style={{ color: 'var(--apple-label-tertiary)' }}
+                          >
+                            {deal.dealOrAskingDate.slice(5)}
+                          </span>
+                        )}
+                        <span
+                          className="numeric font-semibold"
+                          style={{ color: 'var(--apple-label-primary)' }}
+                        >
+                          {formatManwonShort(deal.priceManwon)}
+                        </span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         </div>
 
         <div
@@ -500,7 +608,7 @@ export function Tab1Briefing({
               color: 'var(--apple-label-primary)',
             }}
           >
-            {briefingSaving ? '저장 중' : '확인 완료'}
+            {briefingSaving ? '확인 기록 중...' : '브리핑 확인 완료'}
           </button>
         </div>
       </section>

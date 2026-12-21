@@ -1,16 +1,27 @@
+import { IS_DEV_SANDBOX_ALLOWED, WORKER_BASE_URL } from '../config/env';
+import { validateBootstrapResponse } from '../domain/schema';
 import { DEFAULT_RULE_CONFIG } from '../engine/taxAndLoanEngine';
+import {
+  type ApiPort,
+  type ClockPort,
+  type CreateListingInput,
+  type HttpPort,
+  browserHttpPort,
+  systemClock,
+} from '../ports';
 import type {
   ApiErrorResponse,
   AppStatePayload,
   AppStateRecord,
   BootstrapResponse,
   ChecklistItem,
-  FullDatabaseDump,
   ListingItem,
   RuleConfig,
 } from '../types/domain';
-import { WORKER_BASE_URL, IS_DEV_SANDBOX_ALLOWED } from '../config/env';
+import { recomputeBriefingFromListings } from '../utils/baselinePrices';
 import { formatSpouseName, nowKstIso } from '../utils/format';
+
+export type { CreateListingInput };
 
 export class ApiHttpError extends Error {
   status: number;
@@ -34,8 +45,8 @@ export class ApiHttpError extends Error {
   }
 }
 
-export function createZeroInitialAppState(): AppStateRecord {
-  const ts = nowKstIso();
+export function createZeroInitialAppState(clock: ClockPort = systemClock): AppStateRecord {
+  const ts = nowKstIso(clock);
   return {
     revision: 1,
     updatedAt: ts,
@@ -176,19 +187,25 @@ export function createZeroInitialAppState(): AppStateRecord {
   };
 }
 
-// Dev-only sandbox generator (strictly unreachable and tree-shaken in production builds)
-export function createDevSandboxBootstrap(): BootstrapResponse {
+export function createDevSandboxBootstrap(clock: ClockPort = systemClock): BootstrapResponse {
   if (!IS_DEV_SANDBOX_ALLOWED) {
     throw new Error('Production build disables dev sandbox');
   }
-  const ts = nowKstIso();
+  return buildEmptyBootstrapSnapshot(clock);
+}
+
+/**
+ * Pure bootstrap snapshot factory used by both Dev Sandbox and deterministic in-memory tests.
+ */
+export function buildEmptyBootstrapSnapshot(clock: ClockPort = systemClock): BootstrapResponse {
+  const ts = nowKstIso(clock);
   return {
     currentUser: {
       spouseCode: 'SPOUSE_A',
       displayLabel: '양두희',
       userHash: 'dev-sandbox-local',
     },
-    appState: createZeroInitialAppState(),
+    appState: createZeroInitialAppState(clock),
     ruleConfig: { ...DEFAULT_RULE_CONFIG, updatedAt: ts },
     ruleHistory: [{ ...DEFAULT_RULE_CONFIG, updatedAt: ts }],
     listings: [],
@@ -210,34 +227,10 @@ export function createDevSandboxBootstrap(): BootstrapResponse {
       { id: 'chk-7-2', phase: 7, title: '익년 5월 해외주식 양도소득세 확정신고 및 취득 후 2년 실거주 의무 유지', owner: 'JOINT', completed: false, memo: '', updatedAt: ts, updatedByLabel: 'system' },
     ],
     syncStatus: [
-      {
-        source: 'MOLIT_VM',
-        status: 'KEY_PENDING',
-        lastSyncAtKst: ts,
-        message: '공공데이터 인증키 등록 대기 중',
-        itemCount: 0,
-      },
-      {
-        source: 'NAVER_PC',
-        status: 'PENDING',
-        lastSyncAtKst: ts,
-        message: '최초 네이버 호가 수집 스케줄 대기 중',
-        itemCount: 0,
-      },
-      {
-        source: 'POLICY_VM',
-        status: 'OK',
-        lastSyncAtKst: ts,
-        message: '정책 모니터링 대기 정상',
-        itemCount: 0,
-      },
-      {
-        source: 'BACKUP_VM',
-        status: 'PENDING',
-        lastSyncAtKst: ts,
-        message: '23:00 일일 암호화 백업 대기 중',
-        itemCount: 0,
-      },
+      { source: 'MOLIT_VM', status: 'KEY_PENDING', lastSyncAtKst: ts, message: '공공데이터 인증키 등록 대기 중', itemCount: 0 },
+      { source: 'NAVER_PC', status: 'PENDING', lastSyncAtKst: ts, message: '최초 네이버 호가 수집 스케줄 대기 중', itemCount: 0 },
+      { source: 'POLICY_VM', status: 'OK', lastSyncAtKst: ts, message: '정책 모니터링 대기 정상', itemCount: 0 },
+      { source: 'BACKUP_VM', status: 'PENDING', lastSyncAtKst: ts, message: '23:00 일일 암호화 백업 대기 중', itemCount: 0 },
     ],
     activityLog: [
       {
@@ -293,28 +286,6 @@ async function parseErrorResponse(res: Response): Promise<ApiHttpError> {
   );
 }
 
-async function apiFetch<T>(
-  path: string,
-  idToken: string,
-  init?: RequestInit
-): Promise<T> {
-  if (!WORKER_BASE_URL) {
-    throw new ApiHttpError(503, 'INTERNAL_ERROR', '백엔드 주소(VITE_WORKER_BASE_URL)가 설정되지 않았습니다.');
-  }
-  const res = await fetch(`${WORKER_BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-      ...(init?.headers ?? {}),
-    },
-  });
-  if (!res.ok) {
-    throw await parseErrorResponse(res);
-  }
-  return (await res.json()) as T;
-}
-
 function normalizeAppStateNames(appState: AppStateRecord): AppStateRecord {
   return {
     ...appState,
@@ -357,115 +328,313 @@ function normalizeBootstrapNames(data: BootstrapResponse): BootstrapResponse {
   };
 }
 
-export async function fetchBootstrap(idToken: string): Promise<BootstrapResponse> {
-  const data = await apiFetch<BootstrapResponse>('/api/app/bootstrap', idToken, { method: 'GET' });
-  return normalizeBootstrapNames(data);
-}
+/**
+ * Cloudflare Worker REST API 구현체 (HttpPort 주입 가능).
+ */
+export function createWorkerApiClient(deps?: {
+  baseUrl?: string;
+  http?: HttpPort;
+}): ApiPort {
+  const baseUrl = (deps?.baseUrl ?? WORKER_BASE_URL).trim().replace(/\/+$/, '');
+  const http = deps?.http ?? browserHttpPort;
 
-export async function putAppState(
-  idToken: string,
-  expectedRevision: number,
-  patch: Partial<AppStatePayload>
-): Promise<{ revision: number; updatedAt: string; appState: AppStateRecord }> {
-  const res = await apiFetch<{ revision: number; updatedAt: string; appState: AppStateRecord }>(
-    '/api/app/state',
-    idToken,
-    {
-      method: 'PUT',
-      body: JSON.stringify({ expectedRevision, patch }),
+  const apiFetch = async <T>(path: string, idToken: string, init?: RequestInit): Promise<T> => {
+    if (!baseUrl) {
+      throw new ApiHttpError(
+        503,
+        'INTERNAL_ERROR',
+        '백엔드 주소(VITE_WORKER_BASE_URL)가 설정되지 않았습니다.'
+      );
     }
-  );
+    let res: Response;
+    try {
+      res = await http.fetch(`${baseUrl}${path}`, {
+        ...init,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+          ...(init?.headers ?? {}),
+        },
+      });
+    } catch (err) {
+      throw new ApiHttpError(
+        503,
+        'INTERNAL_ERROR',
+        err instanceof Error
+          ? `네트워크 오류로 서버에 연결하지 못했습니다: ${err.message}`
+          : '네트워크 오류로 서버에 연결하지 못했습니다.'
+      );
+    }
+    if (!res.ok) {
+      throw await parseErrorResponse(res);
+    }
+    try {
+      return (await res.json()) as T;
+    } catch {
+      throw new ApiHttpError(502, 'INTERNAL_ERROR', '서버 응답 JSON을 해석하지 못했습니다.');
+    }
+  };
+
   return {
-    ...res,
-    appState: normalizeAppStateNames(res.appState),
+    async fetchBootstrap(idToken) {
+      const raw = await apiFetch<unknown>('/api/app/bootstrap', idToken, { method: 'GET' });
+      const validated = validateBootstrapResponse(raw);
+      if (!validated.ok) {
+        throw new ApiHttpError(502, 'INTERNAL_ERROR', `서버 응답 형식 오류: ${validated.error}`);
+      }
+      return normalizeBootstrapNames(validated.value);
+    },
+
+    async putAppState(idToken, expectedRevision, patch) {
+      const res = await apiFetch<{ revision: number; updatedAt: string; appState: AppStateRecord }>(
+        '/api/app/state',
+        idToken,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ expectedRevision, patch }),
+        }
+      );
+      return {
+        ...res,
+        appState: normalizeAppStateNames(res.appState),
+      };
+    },
+
+    postCheckBriefing(idToken) {
+      return apiFetch<{ lastCheckedAtKst: string }>('/api/app/check-briefing', idToken, {
+        method: 'POST',
+      });
+    },
+
+
+    postListing(idToken, input) {
+      return apiFetch<{ item: ListingItem }>('/api/app/listings', idToken, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+    },
+
+    patchListing(idToken, id, patch) {
+      return apiFetch<{ item: ListingItem }>(`/api/app/listings/${encodeURIComponent(id)}`, idToken, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+    },
+
+    postAckPolicyAlert(idToken, id) {
+      return apiFetch<{ id: string; acknowledgedHashes: string[] }>(
+        `/api/app/policy-alerts/${encodeURIComponent(id)}/ack`,
+        idToken,
+        { method: 'POST' }
+      );
+    },
+
+    postApplyRuleConfig(idToken, payload) {
+      return apiFetch<{ ruleConfig: RuleConfig }>('/api/app/rule-config/apply', idToken, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+
+    putChecklistItem(idToken, id, patch) {
+      return apiFetch<{ item: ChecklistItem }>(
+        `/api/app/checklist/${encodeURIComponent(id)}`,
+        idToken,
+        {
+          method: 'PUT',
+          body: JSON.stringify(patch),
+        }
+      );
+    },
   };
 }
 
-export function postCheckBriefing(idToken: string): Promise<{ lastCheckedAtKst: string }> {
-  return apiFetch<{ lastCheckedAtKst: string }>('/api/app/check-briefing', idToken, {
-    method: 'POST',
-  });
+/**
+ * 비즈니스 로직 수정 없이 교체 가능한 인메모리 ApiPort 구현체
+ * (Dev Sandbox 및 결정론적 단위/동시성 테스트 공용).
+ */
+export function createInMemoryApiClient(options?: {
+  initial?: BootstrapResponse;
+  clock?: ClockPort;
+}): ApiPort & { getSnapshot(): BootstrapResponse } {
+  const clock = options?.clock ?? systemClock;
+  let state: BootstrapResponse = options?.initial
+    ? structuredClone(options.initial)
+    : buildEmptyBootstrapSnapshot(clock);
+  let seq = 1;
+
+  const appendLog = (actionType: string, summary: string) => {
+    seq += 1;
+    state = {
+      ...state,
+      activityLog: [
+        {
+          id: seq,
+          actorLabel: state.currentUser.displayLabel,
+          actionType,
+          summary,
+          createdAtKst: nowKstIso(clock),
+        },
+        ...state.activityLog,
+      ].slice(0, 50),
+    };
+  };
+
+  return {
+    getSnapshot: () => structuredClone(state),
+
+    async fetchBootstrap() {
+      return structuredClone(state);
+    },
+
+    async putAppState(_token, expectedRevision, patch) {
+      if (expectedRevision !== state.appState.revision) {
+        throw new ApiHttpError(
+          409,
+          'REVISION_CONFLICT',
+          '다른 기기에서 먼저 저장된 변경 사항이 있습니다.',
+          state.appState.revision,
+          structuredClone(state.appState)
+        );
+      }
+      const nextTs = nowKstIso(clock);
+      const nextAppState: AppStateRecord = {
+        ...state.appState,
+        ...patch,
+        revision: state.appState.revision + 1,
+        updatedAt: nextTs,
+        updatedByLabel: state.currentUser.displayLabel,
+      };
+      state = { ...state, appState: nextAppState };
+      appendLog('SAVE_STATE', `공유 기준값 저장 (v${nextAppState.revision})`);
+      return {
+        revision: nextAppState.revision,
+        updatedAt: nextTs,
+        appState: structuredClone(nextAppState),
+      };
+    },
+
+    async postCheckBriefing() {
+      const nextTs = nowKstIso(clock);
+      state = {
+        ...state,
+        deltaBriefing: {
+          ...state.deltaBriefing,
+          sinceKst: nextTs,
+          headlines: ['지난 확인 이후 시세·정책 변동 없음'],
+        },
+      };
+      appendLog('ACK_BRIEFING', '변동 브리핑 확인 완료');
+      return { lastCheckedAtKst: nextTs };
+    },
+
+
+    async postListing(_token, input) {
+      const ts = nowKstIso(clock);
+      seq += 1;
+      const newItem: ListingItem = {
+        ...input,
+        id: `manual-${clock.nowMs()}-${seq}`,
+        firstSeenAtKst: ts,
+        observedAtKst: ts,
+        priceHistory: [{ priceManwon: input.priceManwon, observedAtKst: ts }],
+      };
+      const nextListings = [newItem, ...state.listings];
+      state = {
+        ...state,
+        listings: nextListings,
+        deltaBriefing: {
+          ...recomputeBriefingFromListings(state.deltaBriefing, nextListings),
+          newListingsCount: state.deltaBriefing.newListingsCount + 1,
+        },
+      };
+      appendLog('CREATE_LISTING', `매물 수동 등록: ${newItem.building} ${newItem.areaM2}㎡`);
+      return { item: structuredClone(newItem) };
+    },
+
+    async patchListing(_token, id, patch) {
+      const found = state.listings.find((l) => l.id === id);
+      if (!found) {
+        throw new ApiHttpError(404, 'NOT_FOUND', '매물을 찾을 수 없습니다.');
+      }
+      const updated: ListingItem = { ...found, ...patch, observedAtKst: nowKstIso(clock) };
+      const nextListings = state.listings.map((l) => (l.id === id ? updated : l));
+      state = {
+        ...state,
+        listings: nextListings,
+        deltaBriefing: recomputeBriefingFromListings(state.deltaBriefing, nextListings),
+      };
+      appendLog('UPDATE_LISTING', '매물 별점·메모 수정');
+      return { item: structuredClone(updated) };
+    },
+
+    async postAckPolicyAlert(_token, id) {
+      const myHash = state.currentUser.userHash;
+      const found = state.policyAlerts.find((a) => a.id === id);
+      if (!found) {
+        throw new ApiHttpError(404, 'NOT_FOUND', '정책 알림을 찾을 수 없습니다.');
+      }
+      const acknowledgedHashes = found.acknowledgedHashes.includes(myHash)
+        ? found.acknowledgedHashes
+        : [...found.acknowledgedHashes, myHash];
+      const nextAlerts = state.policyAlerts.map((a) =>
+        a.id === id ? { ...a, acknowledgedHashes } : a
+      );
+      const unreadHigh = nextAlerts.filter(
+        (a) => a.impact === 'HIGH' && !a.acknowledgedHashes.includes(myHash)
+      ).length;
+      state = {
+        ...state,
+        policyAlerts: nextAlerts,
+        deltaBriefing: { ...state.deltaBriefing, unreadHighPolicyCount: unreadHigh },
+      };
+      appendLog('ACK_POLICY', '정책 알림 읽음 확인');
+      return { id, acknowledgedHashes: [...acknowledgedHashes] };
+    },
+
+    async postApplyRuleConfig(_token, payload) {
+      const prevRule = state.ruleConfig;
+      const nextRule: RuleConfig = {
+        ...prevRule,
+        ...payload.patch,
+        version: payload.nextVersion,
+        updatedAt: nowKstIso(clock),
+        updatedByLabel: state.currentUser.displayLabel,
+      };
+      const nextAlerts = payload.alertId
+        ? state.policyAlerts.map((a) =>
+            a.id === payload.alertId ? { ...a, appliedVersion: payload.nextVersion } : a
+          )
+        : state.policyAlerts;
+      state = {
+        ...state,
+        ruleConfig: nextRule,
+        ruleHistory: [prevRule, ...state.ruleHistory].slice(0, 20),
+        policyAlerts: nextAlerts,
+      };
+      appendLog('APPLY_RULE', `규제 기준 반영: ${prevRule.version} → ${nextRule.version}`);
+      return { ruleConfig: structuredClone(nextRule) };
+    },
+
+    async putChecklistItem(_token, id, patch) {
+      const found = state.checklist.find((item) => item.id === id);
+      if (!found) {
+        throw new ApiHttpError(404, 'NOT_FOUND', '체크리스트 항목을 찾을 수 없습니다.');
+      }
+      const updated: ChecklistItem = {
+        ...found,
+        ...patch,
+        updatedAt: nowKstIso(clock),
+        updatedByLabel: state.currentUser.displayLabel,
+      };
+      state = {
+        ...state,
+        checklist: state.checklist.map((item) => (item.id === id ? updated : item)),
+      };
+      appendLog('UPDATE_CHECKLIST', '실행 체크리스트 업데이트');
+      return { item: structuredClone(updated) };
+    },
+  };
 }
 
-export function fetchBackupDump(
-  idToken: string
-): Promise<{ exportedAtKst: string; schemaVersion: 5; payload: FullDatabaseDump }> {
-  return apiFetch<{ exportedAtKst: string; schemaVersion: 5; payload: FullDatabaseDump }>(
-    '/api/app/backup',
-    idToken,
-    { method: 'GET' }
-  );
-}
-
-export function postRestoreDump(
-  idToken: string,
-  payload: FullDatabaseDump
-): Promise<{ restoredAtKst: string; counts: Record<string, number> }> {
-  return apiFetch<{ restoredAtKst: string; counts: Record<string, number> }>(
-    '/api/app/restore',
-    idToken,
-    {
-      method: 'POST',
-      body: JSON.stringify({ schemaVersion: 5, payload }),
-    }
-  );
-}
-
-export type CreateListingInput = Omit<
-  ListingItem,
-  'id' | 'firstSeenAtKst' | 'observedAtKst' | 'priceHistory'
->;
-
-export function postListing(
-  idToken: string,
-  input: CreateListingInput
-): Promise<{ item: ListingItem }> {
-  return apiFetch<{ item: ListingItem }>('/api/app/listings', idToken, {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
-}
-
-export function patchListing(
-  idToken: string,
-  id: string,
-  patch: Partial<Pick<ListingItem, 'notes' | 'rating' | 'kbAssessedPriceManwon' | 'occupancyStatus' | 'isActive'>>
-): Promise<{ item: ListingItem }> {
-  return apiFetch<{ item: ListingItem }>(`/api/app/listings/${encodeURIComponent(id)}`, idToken, {
-    method: 'PATCH',
-    body: JSON.stringify(patch),
-  });
-}
-
-export function postAckPolicyAlert(
-  idToken: string,
-  id: string
-): Promise<{ id: string; acknowledgedHashes: string[] }> {
-  return apiFetch<{ id: string; acknowledgedHashes: string[] }>(
-    `/api/app/policy-alerts/${encodeURIComponent(id)}/ack`,
-    idToken,
-    { method: 'POST' }
-  );
-}
-
-export function postApplyRuleConfig(
-  idToken: string,
-  payload: { alertId?: string; nextVersion: string; patch: Partial<RuleConfig> }
-): Promise<{ ruleConfig: RuleConfig }> {
-  return apiFetch<{ ruleConfig: RuleConfig }>('/api/app/rule-config/apply', idToken, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-}
-
-export function putChecklistItem(
-  idToken: string,
-  id: string,
-  patch: Partial<Pick<ChecklistItem, 'owner' | 'completed' | 'dueDate' | 'memo'>>
-): Promise<{ item: ChecklistItem }> {
-  return apiFetch<{ item: ChecklistItem }>(`/api/app/checklist/${encodeURIComponent(id)}`, idToken, {
-    method: 'PUT',
-    body: JSON.stringify(patch),
-  });
-}
-
+export const defaultWorkerApiClient = createWorkerApiClient();
