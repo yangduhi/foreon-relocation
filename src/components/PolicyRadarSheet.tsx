@@ -42,6 +42,7 @@ import {
 import { triggerHaptic } from '../utils/haptics';
 import { AppleSelectMenu } from './shared/AppleSelectMenu';
 import { SheetDialog } from './shared/SheetDialog';
+import { TermTooltip } from './shared/TermTooltip';
 
 interface PolicyRadarSheetProps {
   open: boolean;
@@ -1207,13 +1208,25 @@ export function PolicyRadarSheet({
                   </span>
                 </li>
                 <li className="flex items-center justify-between gap-2">
-                  <span style={{ color: 'var(--apple-label-secondary)' }}>일시적 2주택 처분기한</span>
+                  <span
+                    className="inline-flex items-center gap-0.5"
+                    style={{ color: 'var(--apple-label-secondary)' }}
+                  >
+                    일시적 2주택 처분기한
+                    <TermTooltip termKey="TEMP_TWO_HOUSE" />
+                  </span>
                   <span className="numeric font-semibold">
                     세법 {ruleConfig.tempTwoHouseDisposalYearsRegulated}년 · 은행 약정 6개월
                   </span>
                 </li>
                 <li className="flex items-center justify-between gap-2">
-                  <span style={{ color: 'var(--apple-label-secondary)' }}>장특공 세대별 한도</span>
+                  <span
+                    className="inline-flex items-center gap-0.5"
+                    style={{ color: 'var(--apple-label-secondary)' }}
+                  >
+                    장특공 세대별 한도
+                    <TermTooltip termKey="LTHD" />
+                  </span>
                   <span className="font-semibold">
                     {ruleConfig.lthdCapPerHousehold ? '적용 (2028 20억 · 2029 10억)' : '미적용'}
                   </span>
@@ -1258,7 +1271,13 @@ export function PolicyRadarSheet({
                 style={{ fontSize: 'var(--text-caption)' }}
               >
                 <li className="flex items-center justify-between gap-2">
-                  <span style={{ color: 'var(--apple-label-secondary)' }}>공정시장가액비율</span>
+                  <span
+                    className="inline-flex items-center gap-0.5"
+                    style={{ color: 'var(--apple-label-secondary)' }}
+                  >
+                    공정시장가액비율
+                    <TermTooltip termKey="FAIR_MARKET_RATIO" />
+                  </span>
                   <span className="numeric font-semibold">
                     {ruleConfig.comprehensiveTaxFairMarketRatioPct}%
                   </span>
@@ -1295,8 +1314,9 @@ export function PolicyRadarSheet({
                     style={{ color: 'var(--apple-red-graphic)' }}
                     aria-hidden="true"
                   />
-                  <h3 className="m-0 font-semibold" style={{ fontSize: 'var(--text-subhead)' }}>
+                  <h3 className="m-0 inline-flex items-center gap-1 font-semibold" style={{ fontSize: 'var(--text-subhead)' }}>
                     토지거래허가 (강동구)
+                    <TermTooltip termKey="LAND_PERMIT" />
                   </h3>
                 </div>
                 <p

@@ -16,9 +16,11 @@ import { Tab4Execution } from './components/Tab4Execution';
 import { IS_DEV_SANDBOX_ALLOWED } from './config/env';
 import { useDashboardController } from './hooks/useDashboardController';
 import { useThemeMode } from './hooks/useThemeMode';
+import { useUserPreferences } from './hooks/useUserPreferences';
 import type { AssetProfile } from './types/domain';
 import { nowKstIso } from './utils/format';
 import { triggerHaptic } from './utils/haptics';
+import { pickRecentSpouseActivity } from './utils/userComfort';
 
 type TabId = 'briefing' | 'listings' | 'simulator' | 'execution';
 
@@ -71,6 +73,31 @@ function DashboardSkeleton({ tab }: { tab: TabId }) {
 export default function App() {
   const c = useDashboardController();
   const { theme, toggleTheme } = useThemeMode();
+  const {
+    preferredUnit,
+    viewDensity,
+    lastSeenSpouseActivityId,
+    setPreferredUnit,
+    setViewDensity,
+    markSpouseActivitySeen,
+  } = useUserPreferences();
+
+  // #2 주력 평형 설정을 시뮬레이터 초기 평형에 동기화
+  useEffect(() => {
+    if (preferredUnit === 'FOREON_59' || preferredUnit === 'FOREON_84') {
+      c.setSimulatorInitialUnit(preferredUnit);
+    }
+  }, [preferredUnit, c.setSimulatorInitialUnit]);
+
+  // #26 배우자가 방금 바꾼 내용 1줄 안내
+  const recentSpouseActivity = useMemo(() => {
+    if (!c.bootstrap) return null;
+    return pickRecentSpouseActivity({
+      activityLog: c.bootstrap.activityLog,
+      currentUserLabel: c.bootstrap.currentUser.displayLabel,
+      lastSeenActivityId: lastSeenSpouseActivityId,
+    });
+  }, [c.bootstrap, lastSeenSpouseActivityId]);
 
   // #4 Per-tab scroll position memory
   const scrollPositionsRef = useRef<Record<TabId, number>>({
@@ -302,6 +329,13 @@ export default function App() {
                     syncStatus={c.bootstrap.syncStatus}
                     deltaBriefing={c.bootstrap.deltaBriefing}
                     timelineDates={c.bootstrap.appState.timelineDates}
+                    checklist={c.bootstrap.checklist}
+                    docBoard={c.bootstrap.appState.docBoard}
+                    policyAlerts={c.bootstrap.policyAlerts}
+                    currentUserHash={c.bootstrap.currentUser.userHash}
+                    preferredUnit={preferredUnit}
+                    viewDensity={viewDensity}
+                    recentSpouseActivity={recentSpouseActivity}
                     briefingCheckedMeta={c.briefingCheckedMeta}
                     manualForeon59Manwon={c.manualForeon59Manwon}
                     manualForeon84Manwon={c.manualForeon84Manwon}
@@ -321,6 +355,10 @@ export default function App() {
                     onGoToListings={() => handleSelectTab('listings')}
                     onGoToExecution={() => handleSelectTab('execution')}
                     onOpenPolicyRadar={() => c.setPolicyRadarOpen(true)}
+                    onChangePreferredUnit={setPreferredUnit}
+                    onChangeViewDensity={setViewDensity}
+                    onDismissSpouseActivity={markSpouseActivitySeen}
+                    onJumpToTab={handleSelectTab}
                     onNotifyToast={(msg) => c.showToast(msg, { severity: 'success' })}
                   />
                 ) : c.activeTab === 'listings' ? (
@@ -333,6 +371,7 @@ export default function App() {
                     syncStatus={c.bootstrap.syncStatus}
                     benchmarkPrices={c.bootstrap.appState.benchmarkPrices}
                     isOfflineReadOnly={c.isOfflineReadOnly}
+                    currentUserLabel={c.bootstrap.currentUser.displayLabel}
                     searchInputRef={listingsSearchRef}
                     onCreateListing={c.handleCreateListing}
                     onUpdateListing={c.handleUpdateListing}
@@ -346,6 +385,7 @@ export default function App() {
                     onSaveBenchmarkPrices={(benchmarkPrices) =>
                       c.handleSaveAppStateSlice({ benchmarkPrices }, '비교군 벤치마크 시세 저장')
                     }
+                    onShowToast={c.showToast}
                   />
                 ) : c.activeTab === 'simulator' ? (
                   <Tab3Simulator
@@ -358,6 +398,8 @@ export default function App() {
                     deltaBriefing={c.bootstrap.deltaBriefing}
                     appliedListing={c.appliedListing}
                     initialUnit={c.simulatorInitialUnit}
+                    viewDensity={viewDensity}
+                    onChangeViewDensity={setViewDensity}
                     manualForeon59Manwon={c.manualForeon59Manwon}
                     manualForeon84Manwon={c.manualForeon84Manwon}
                     isDirty={c.isDirty}

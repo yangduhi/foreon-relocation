@@ -59,6 +59,7 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
   const activeApiRef = useRef<ApiPort>(workerApi);
   const authRequestSeqRef = useRef(0);
   const toastSeqRef = useRef(0);
+  const lastSyncedAtMsRef = useRef(0);
   const pendingRetryRef = useRef<((token: string) => Promise<void>) | null>(null);
   const mutationRunnerRef = useRef(createSerializedTaskRunner());
 
@@ -94,7 +95,7 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
 
   const showToast = useCallback((message: string, opts?: ShowToastOptions) => {
     const id = ++toastSeqRef.current;
-    setToastDurationMs(opts?.durationMs ?? (opts?.actionLabel ? 6500 : 3200));
+    setToastDurationMs(opts?.durationMs ?? (opts?.actionLabel ? 5000 : 3200));
     setToast({
       id,
       message,
@@ -143,6 +144,7 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
   );
 
   const syncBootstrapIntoState = useCallback((data: BootstrapResponse, resetDraft = true) => {
+    lastSyncedAtMsRef.current = Date.now();
     setBootstrap(data);
     if (resetDraft) {
       setDraftProfile(data.appState.assetProfile);
@@ -222,6 +224,45 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
       setIsRefreshing(false);
     }
   }, [isDirty, isRefreshing, runAuthedAction, sessionMode, showToast, syncBootstrapIntoState]);
+
+  // #30 새로고침 안 눌러도 자연스러운 백그라운드 자동 동기화 (60초 이상 경과 후 복귀 시)
+  useEffect(() => {
+    if (sessionMode !== 'AUTHENTICATED') return;
+    const SILENT_SYNC_MIN_GAP_MS = 60_000;
+    let inFlight = false;
+
+    const trySilentSync = () => {
+      if (inFlight || isRefreshing || isDirty) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (Date.now() - lastSyncedAtMsRef.current < SILENT_SYNC_MIN_GAP_MS) return;
+
+      const token = idTokenRef.current;
+      if (!token) return;
+      inFlight = true;
+      void activeApiRef.current
+        .fetchBootstrap(token)
+        .then((data) => {
+          syncBootstrapIntoState(data, true);
+        })
+        .catch(() => {
+          // Silent background sync ignores transient network errors
+        })
+        .finally(() => {
+          inFlight = false;
+        });
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') trySilentSync();
+    };
+    window.addEventListener('focus', trySilentSync);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('focus', trySilentSync);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [isDirty, isRefreshing, sessionMode, syncBootstrapIntoState]);
 
   const transitionToSession = useCallback((nextMode: SessionMode, afterTransition?: () => void) => {
     const prefersReduced =

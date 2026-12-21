@@ -9,14 +9,20 @@ import {
   ChevronRight,
   ChevronUp,
   Copy,
+  Sparkles,
   TrendingDown,
+  X,
 } from 'lucide-react';
 import { evaluateUpgradeAffordability } from '../engine/taxAndLoanEngine';
 import type {
+  ActivityLogItem,
   AssetProfile,
+  ChecklistItem,
   DeltaBriefingSummary,
   ListingItem,
   LoanSimulationConfig,
+  PermitDocItem,
+  PolicyAlert,
   RuleConfig,
   SyncStatusItem,
   TimelineDates,
@@ -28,6 +34,7 @@ import {
   formatCompactEok,
   formatKstShort,
   formatManwonShort,
+  formatRelativeKst,
   formatSignedManwon,
   formatSpouseName,
   getBorrowerShortLabel,
@@ -35,9 +42,19 @@ import {
   getSyncSourceLabel,
   getSyncStatusLabel,
   getVerdictMeta,
+  nowKstIso,
 } from '../utils/format';
 import { triggerHaptic } from '../utils/haptics';
 import { evaluateTimelineDeadlines } from '../utils/timeline';
+import {
+  buildNaturalBriefingSentence,
+  computeKpiDeltas,
+  loadAndRotateKpiSnapshot,
+  pickTodayOneThing,
+  type PreferredUnit,
+  type ViewDensity,
+} from '../utils/userComfort';
+import { TermTooltip } from './shared/TermTooltip';
 
 type DealFilterKey = 'ALL' | 'GODEOK_74' | 'FOREON_59' | 'FOREON_84';
 
@@ -49,6 +66,18 @@ interface Tab1BriefingProps {
   syncStatus: SyncStatusItem[];
   deltaBriefing: DeltaBriefingSummary;
   timelineDates: TimelineDates;
+  checklist?: ChecklistItem[];
+  docBoard?: PermitDocItem[];
+  policyAlerts?: PolicyAlert[];
+  currentUserHash?: string;
+  preferredUnit?: PreferredUnit;
+  viewDensity?: ViewDensity;
+  recentSpouseActivity?: {
+    log: ActivityLogItem;
+    actorName: string;
+    summary: string;
+    targetTab: 'briefing' | 'listings' | 'simulator' | 'execution';
+  } | null;
   briefingCheckedMeta?: { checkedBy: string; checkedAtKst: string } | null;
   manualForeon59Manwon: number;
   manualForeon84Manwon: number;
@@ -59,6 +88,10 @@ interface Tab1BriefingProps {
   onGoToListings?: () => void;
   onGoToExecution?: () => void;
   onOpenPolicyRadar: () => void;
+  onChangePreferredUnit?: (unit: PreferredUnit) => void;
+  onChangeViewDensity?: (density: ViewDensity) => void;
+  onDismissSpouseActivity?: (activityId: number) => void;
+  onJumpToTab?: (tab: 'briefing' | 'listings' | 'simulator' | 'execution') => void;
   onNotifyToast?: (msg: string, severity?: 'success' | 'info' | 'warning') => void;
 }
 
@@ -70,6 +103,13 @@ export function Tab1Briefing({
   syncStatus,
   deltaBriefing,
   timelineDates,
+  checklist,
+  docBoard,
+  policyAlerts,
+  currentUserHash,
+  preferredUnit = 'ALL',
+  viewDensity = 'detailed',
+  recentSpouseActivity,
   briefingCheckedMeta,
   manualForeon59Manwon,
   manualForeon84Manwon,
@@ -80,6 +120,10 @@ export function Tab1Briefing({
   onGoToListings,
   onGoToExecution,
   onOpenPolicyRadar,
+  onChangePreferredUnit,
+  onChangeViewDensity,
+  onDismissSpouseActivity,
+  onJumpToTab,
   onNotifyToast,
 }: Tab1BriefingProps) {
   const [syncExpanded, setSyncExpanded] = useState(false);
@@ -250,6 +294,54 @@ export function Tab1Briefing({
   const verdict59 = getVerdictMeta(eval59.verdict);
   const verdict84 = getVerdictMeta(eval84.verdict);
 
+  // #1 자연어 1줄 브리핑
+  const naturalSummary = useMemo(
+    () =>
+      buildNaturalBriefingSentence({
+        preferredUnit,
+        surplus59Manwon: eval59.surplusOrShortfallManwon,
+        surplus84Manwon: eval84.surplusOrShortfallManwon,
+        deltaBriefing,
+      }),
+    [preferredUnit, eval59.surplusOrShortfallManwon, eval84.surplusOrShortfallManwon, deltaBriefing]
+  );
+
+  // #4 어제/이전 세션 대비 변화량
+  const kpiDeltas = useMemo(() => {
+    const todayKey = nowKstIso().slice(0, 10);
+    const curr = {
+      godeokSellManwon: prices.godeokSellManwon,
+      foreon59BuyManwon: prices.foreon59BuyManwon,
+      foreon84BuyManwon: prices.foreon84BuyManwon,
+      surplus59Manwon: eval59.surplusOrShortfallManwon,
+      surplus84Manwon: eval84.surplusOrShortfallManwon,
+    };
+    const prev = loadAndRotateKpiSnapshot(todayKey, curr);
+    return computeKpiDeltas(prev, curr);
+  }, [
+    prices.godeokSellManwon,
+    prices.foreon59BuyManwon,
+    prices.foreon84BuyManwon,
+    eval59.surplusOrShortfallManwon,
+    eval84.surplusOrShortfallManwon,
+  ]);
+
+  // #7 오늘 챙길 한 가지
+  const todayOneThing = useMemo(
+    () =>
+      pickTodayOneThing({
+        timelineDates,
+        checklist,
+        docBoard,
+        policyAlerts,
+        deltaBriefing,
+        currentUserHash,
+      }),
+    [timelineDates, checklist, docBoard, policyAlerts, deltaBriefing, currentUserHash]
+  );
+
+  const isSimpleMode = viewDensity === 'simple';
+
   const verdictColor = (v: 'PASS' | 'CONDITIONAL' | 'FAIL') =>
     v === 'PASS'
       ? 'var(--apple-green-text)'
@@ -259,6 +351,149 @@ export function Tab1Briefing({
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-5">
+      {/* #26 배우자 최근 변경 1줄 안내 배너 */}
+      {recentSpouseActivity && (
+        <div
+          role="region"
+          aria-label="배우자 최근 변경 안내"
+          className="card flex items-center justify-between gap-2 px-3.5 py-2.5"
+          style={{
+            background: 'var(--apple-blue-tint)',
+            borderColor: 'color-mix(in srgb, var(--apple-blue) 28%, transparent)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('light');
+              onDismissSpouseActivity?.(recentSpouseActivity.log.id);
+              onJumpToTab?.(recentSpouseActivity.targetTab);
+            }}
+            className="apple-pressable flex min-w-0 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left"
+            style={{
+              minHeight: 'var(--touch-min)',
+              color: 'var(--apple-label-primary)',
+            }}
+          >
+            <Sparkles
+              size={15}
+              strokeWidth={1.75}
+              className="shrink-0"
+              style={{ color: 'var(--apple-blue-text)' }}
+              aria-hidden="true"
+            />
+            <span className="truncate" style={{ fontSize: 'var(--text-caption)' }}>
+              <strong>{recentSpouseActivity.actorName}</strong>님이{' '}
+              {formatRelativeKst(recentSpouseActivity.log.createdAtKst)}{' '}
+              ‘{recentSpouseActivity.summary}’
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label="알림 닫기"
+            onClick={() => onDismissSpouseActivity?.(recentSpouseActivity.log.id)}
+            className="apple-pressable inline-flex shrink-0 items-center justify-center rounded-full border-0 bg-transparent"
+            style={{
+              minWidth: 'var(--touch-min)',
+              minHeight: 'var(--touch-min)',
+              color: 'var(--apple-label-secondary)',
+            }}
+          >
+            <X size={15} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* #2 주력 평형 고정 + #3 간단히/자세히 보기 바 */}
+      {(onChangePreferredUnit || onChangeViewDensity) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {onChangePreferredUnit && (
+            <div
+              role="tablist"
+              aria-label="주력 평형 선택"
+              className="inline-flex items-center gap-1 rounded-[0.625rem] p-[3px]"
+              style={{ background: 'var(--apple-bg-tertiary)' }}
+            >
+              {(
+                [
+                  { id: 'ALL', label: '함께' },
+                  { id: 'FOREON_59', label: '59㎡ 집중' },
+                  { id: 'FOREON_84', label: '84㎡ 집중' },
+                ] as const
+              ).map((u) => {
+                const active = preferredUnit === u.id;
+                return (
+                  <button
+                    key={u.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      triggerHaptic('light');
+                      onChangePreferredUnit(u.id);
+                    }}
+                    className="apple-pressable rounded-[0.4375rem] border-0 px-2.5 font-semibold"
+                    style={{
+                      minHeight: 'var(--touch-min)',
+                      fontSize: 'var(--text-caption)',
+                      background: active ? 'var(--apple-bg-secondary)' : 'transparent',
+                      color: active
+                        ? 'var(--apple-label-primary)'
+                        : 'var(--apple-label-secondary)',
+                      boxShadow: active ? 'var(--shadow-card)' : 'none',
+                    }}
+                  >
+                    {u.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {onChangeViewDensity && (
+            <div
+              role="tablist"
+              aria-label="보기 밀도 선택"
+              className="inline-flex items-center gap-1 rounded-[0.625rem] p-[3px]"
+              style={{ background: 'var(--apple-bg-tertiary)' }}
+            >
+              {(
+                [
+                  { id: 'simple', label: '간단히' },
+                  { id: 'detailed', label: '자세히' },
+                ] as const
+              ).map((d) => {
+                const active = viewDensity === d.id;
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      triggerHaptic('light');
+                      onChangeViewDensity(d.id);
+                    }}
+                    className="apple-pressable rounded-[0.4375rem] border-0 px-2.5 font-semibold"
+                    style={{
+                      minHeight: 'var(--touch-min)',
+                      fontSize: 'var(--text-caption)',
+                      background: active ? 'var(--apple-bg-secondary)' : 'transparent',
+                      color: active
+                        ? 'var(--apple-label-primary)'
+                        : 'var(--apple-label-secondary)',
+                      boxShadow: active ? 'var(--shadow-card)' : 'none',
+                    }}
+                  >
+                    {d.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* 1. 초슬림 수집 상태 한 줄 (#28 복구 가이드 + 매물 탭 바로가기 포함) */}
       <div aria-label="무인 수집 상태">
         <button
@@ -420,8 +655,32 @@ export function Tab1Briefing({
               </button>
             </section>
           ) : (
+            <>
             <section className="card overflow-hidden" aria-label="포레온 59㎡ 대 84㎡ 핵심 비교">
-              <div className="grid grid-cols-2">
+              {/* #1 자연어 1줄 브리핑 */}
+              <div
+                className="px-4 py-3"
+                style={{
+                  borderBottom: '1px solid var(--apple-separator)',
+                  background: 'var(--apple-bg-elevated-secondary)',
+                }}
+              >
+                <p
+                  className="m-0 font-medium leading-relaxed"
+                  style={{
+                    fontSize: 'var(--text-subhead)',
+                    color: 'var(--apple-label-primary)',
+                  }}
+                >
+                  {naturalSummary}
+                </p>
+              </div>
+
+              <div
+                className={`grid ${
+                  preferredUnit === 'ALL' ? 'grid-cols-2' : 'grid-cols-1'
+                }`}
+              >
                 {(
                   [
                     {
@@ -430,6 +689,8 @@ export function Tab1Briefing({
                       price: prices.foreon59BuyManwon,
                       ev: eval59,
                       verdict: verdict59,
+                      priceDelta: kpiDeltas.foreon59Delta,
+                      surplusDelta: kpiDeltas.surplus59Delta,
                     },
                     {
                       unit: '84㎡',
@@ -437,9 +698,13 @@ export function Tab1Briefing({
                       price: prices.foreon84BuyManwon,
                       ev: eval84,
                       verdict: verdict84,
+                      priceDelta: kpiDeltas.foreon84Delta,
+                      surplusDelta: kpiDeltas.surplus84Delta,
                     },
                   ] as const
-                ).map((col, idx) => {
+                )
+                  .filter((col) => preferredUnit === 'ALL' || preferredUnit === col.unitKey)
+                  .map((col, idx) => {
                   const netEquityManwon = Math.max(
                     0,
                     prices.godeokSellManwon - assetProfile.existingMortgageManwon
@@ -512,10 +777,28 @@ export function Tab1Briefing({
                             인하 {deltaBriefing.priceDropCount}
                           </span>
                         )}
+                        {col.priceDelta !== 0 && (
+                          <span
+                            className="numeric rounded-full px-1.5 py-0.5 font-semibold"
+                            style={{
+                              fontSize: '0.625rem',
+                              background:
+                                col.priceDelta < 0
+                                  ? 'var(--apple-green-tint)'
+                                  : 'var(--apple-red-tint)',
+                              color:
+                                col.priceDelta < 0
+                                  ? 'var(--apple-green-text)'
+                                  : 'var(--apple-red-text)',
+                            }}
+                          >
+                            {col.priceDelta < 0 ? '▼' : '▲'} {formatManwonShort(Math.abs(col.priceDelta))}
+                          </span>
+                        )}
                       </div>
 
-                      {/* #22 자금 조달 구성 스택 바 */}
-                      {col.price > 0 && (
+                      {/* #22 자금 조달 구성 스택 바 (자세히 보기 모드에서만 표시) */}
+                      {!isSimpleMode && col.price > 0 && (
                         <div className="mt-1 flex w-full flex-col gap-1">
                           <div
                             className="flex h-2 w-full overflow-hidden rounded-full"
@@ -538,18 +821,34 @@ export function Tab1Briefing({
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span style={{ color: 'var(--apple-label-tertiary)' }}>과부족</span>
-                          <span
-                            className="numeric text-right font-semibold"
-                            style={{
-                              color:
-                                col.price <= 0
-                                  ? 'var(--apple-label-tertiary)'
-                                  : col.ev.surplusOrShortfallManwon >= 0
-                                    ? 'var(--apple-green-text)'
-                                    : 'var(--apple-red-text)',
-                            }}
-                          >
-                            {col.price > 0 ? formatCompactEok(col.ev.surplusOrShortfallManwon, true) : '—'}
+                          <span className="inline-flex items-center gap-1">
+                            {col.surplusDelta !== 0 && (
+                              <span
+                                className="numeric font-semibold"
+                                style={{
+                                  fontSize: '0.625rem',
+                                  color:
+                                    col.surplusDelta > 0
+                                      ? 'var(--apple-green-text)'
+                                      : 'var(--apple-red-text)',
+                                }}
+                              >
+                                {col.surplusDelta > 0 ? '▲' : '▼'}
+                              </span>
+                            )}
+                            <span
+                              className="numeric text-right font-semibold"
+                              style={{
+                                color:
+                                  col.price <= 0
+                                    ? 'var(--apple-label-tertiary)'
+                                    : col.ev.surplusOrShortfallManwon >= 0
+                                      ? 'var(--apple-green-text)'
+                                      : 'var(--apple-red-text)',
+                              }}
+                            >
+                              {col.price > 0 ? formatCompactEok(col.ev.surplusOrShortfallManwon, true) : '—'}
+                            </span>
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-1">
@@ -558,10 +857,16 @@ export function Tab1Briefing({
                             {col.price > 0 ? formatManwonShort(col.ev.actualMonthlyPaymentManwon) : '—'}
                           </span>
                         </div>
-                        {/* #23 월소득 대비 원리금 부담률 + DSR */}
-                        {col.price > 0 && (
+                        {/* #23 월소득 대비 원리금 부담률 + DSR (자세히 모드) */}
+                        {!isSimpleMode && col.price > 0 && (
                           <div className="flex items-center justify-between gap-1">
-                            <span style={{ color: 'var(--apple-label-tertiary)' }}>소득부담 · DSR</span>
+                            <span
+                              className="inline-flex items-center gap-0.5"
+                              style={{ color: 'var(--apple-label-tertiary)' }}
+                            >
+                              소득부담 · DSR
+                              <TermTooltip termKey="STRESS_DSR" />
+                            </span>
                             <span
                               className="numeric font-medium"
                               style={{
@@ -623,7 +928,9 @@ export function Tab1Briefing({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onGoToSimulator('FOREON_84')}
+                    onClick={() =>
+                      onGoToSimulator(preferredUnit === 'FOREON_59' ? 'FOREON_59' : 'FOREON_84')
+                    }
                     className="apple-pressable flex items-center gap-0.5 border-0 bg-transparent px-1 font-semibold"
                     style={{
                       minHeight: 'var(--touch-min)',
@@ -637,6 +944,85 @@ export function Tab1Briefing({
                 </div>
               </div>
             </section>
+
+            {/* #7 오늘 챙길 한 가지 카드 */}
+            <section
+              className="card overflow-hidden"
+              aria-label="오늘 챙길 한 가지"
+              style={{
+                borderLeft:
+                  todayOneThing.urgency === 'urgent'
+                    ? '3px solid var(--apple-red)'
+                    : todayOneThing.urgency === 'normal'
+                      ? '3px solid var(--apple-blue)'
+                      : '3px solid var(--apple-green)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  if (todayOneThing.target === 'policy') {
+                    onOpenPolicyRadar();
+                  } else if (todayOneThing.target === 'simulator') {
+                    onGoToSimulator(preferredUnit === 'FOREON_59' ? 'FOREON_59' : 'FOREON_84');
+                  } else if (todayOneThing.target === 'listings') {
+                    if (onGoToListings) onGoToListings();
+                    else onJumpToTab?.('listings');
+                  } else {
+                    if (onGoToExecution) onGoToExecution();
+                    else onJumpToTab?.('execution');
+                  }
+                }}
+                className="apple-pressable flex w-full items-center justify-between gap-3 border-0 bg-transparent px-4 py-3 text-left"
+                style={{ minHeight: 'var(--touch-min)', color: 'var(--apple-label-primary)' }}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="mb-0.5 flex items-center gap-1.5">
+                    <span
+                      className="rounded-full px-2 py-0.5 font-semibold"
+                      style={{
+                        fontSize: '0.6875rem',
+                        background:
+                          todayOneThing.urgency === 'urgent'
+                            ? 'var(--apple-red-tint)'
+                            : todayOneThing.urgency === 'normal'
+                              ? 'var(--apple-blue-tint)'
+                              : 'var(--apple-green-tint)',
+                        color:
+                          todayOneThing.urgency === 'urgent'
+                            ? 'var(--apple-red-text)'
+                            : todayOneThing.urgency === 'normal'
+                              ? 'var(--apple-blue-text)'
+                              : 'var(--apple-green-text)',
+                      }}
+                    >
+                      오늘 챙길 한 가지
+                    </span>
+                  </div>
+                  <p
+                    className="m-0 font-semibold"
+                    style={{ fontSize: 'var(--text-subhead)', color: 'var(--apple-label-primary)' }}
+                  >
+                    {todayOneThing.title}
+                  </p>
+                  <p
+                    className="m-0 mt-0.5"
+                    style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}
+                  >
+                    {todayOneThing.subtitle}
+                  </p>
+                </div>
+                <span
+                  className="inline-flex shrink-0 items-center gap-0.5 font-semibold"
+                  style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-blue-text)' }}
+                >
+                  {todayOneThing.actionLabel}
+                  <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
+                </span>
+              </button>
+            </section>
+            </>
           )}
 
           {/* #25 핵심 일정 D-Day & 타임라인 충돌 요약 위젯 */}

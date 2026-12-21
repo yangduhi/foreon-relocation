@@ -7,6 +7,7 @@ import {
   ClipboardPaste,
   ExternalLink,
   GitCompareArrows,
+  MapPin,
   Plus,
   Search,
   SlidersHorizontal,
@@ -37,6 +38,10 @@ import {
   resolveBaselinePrices,
 } from '../utils/baselinePrices';
 import {
+  type ForeonBuildingInfo,
+  lookupForeonBuildingInfo,
+} from '../utils/foreonComplexMap';
+import {
   formatCompactEok,
   formatKstShort,
   formatManwonShort,
@@ -53,6 +58,13 @@ import {
   type ListingSortKey,
   sortListings,
 } from '../utils/listingSort';
+import {
+  type CoupleReaction,
+  getCoupleConsensus,
+  parseCoupleReactions,
+  setCoupleReaction,
+  stripCoupleReactionTag,
+} from '../utils/userComfort';
 import { AppleSelectMenu } from './shared/AppleSelectMenu';
 import { NumericManwonInput } from './shared/NumericManwonInput';
 import { SheetDialog } from './shared/SheetDialog';
@@ -62,6 +74,34 @@ type ComplexSegment = 'ALL' | 'GODEOK_74' | 'FOREON_59' | 'FOREON_84' | 'GODEOK_
 type XiAreaSub = 'ALL' | '59' | '74' | '84';
 type FloorTierFilter = 'ALL' | 'LOW' | 'MID' | 'HIGH';
 type SourceFilter = 'ALL' | DataSource;
+type ReactionFilter = 'ALL' | 'BOTH_LIKE' | 'SPLIT';
+
+const TAB2_SESSION_KEY = 'foreon_tab2_state_v1';
+
+interface SavedTab2Session {
+  segment?: ComplexSegment;
+  xiAreaSub?: XiAreaSub;
+  searchQuery?: string;
+  liveInOnly?: boolean;
+  priceDropOnly?: boolean;
+  includeInactive?: boolean;
+  floorTier?: FloorTierFilter;
+  minRating?: 0 | 4;
+  sourceFilter?: SourceFilter;
+  sortKey?: ListingSortKey;
+  reactionFilter?: ReactionFilter;
+  scrollY?: number;
+}
+
+function readTab2Session(): SavedTab2Session {
+  try {
+    const raw = window.sessionStorage.getItem(TAB2_SESSION_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as SavedTab2Session;
+  } catch {
+    return {};
+  }
+}
 
 interface Tab2ListingsProps {
   assetProfile: AssetProfile;
@@ -72,6 +112,7 @@ interface Tab2ListingsProps {
   syncStatus: SyncStatusItem[];
   benchmarkPrices: BenchmarkPriceItem[];
   isOfflineReadOnly: boolean;
+  currentUserLabel?: string;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
   onCreateListing: (input: CreateListingInput) => Promise<ListingItem | null>;
   onUpdateListing: (
@@ -80,6 +121,15 @@ interface Tab2ListingsProps {
   ) => Promise<void>;
   onApplyToSimulator: (listing: ListingItem) => void;
   onSaveBenchmarkPrices: (nextItems: BenchmarkPriceItem[]) => Promise<boolean>;
+  onShowToast?: (
+    message: string,
+    options?: {
+      severity?: 'info' | 'success' | 'warning' | 'error';
+      actionLabel?: string;
+      onAction?: () => void;
+      durationMs?: number;
+    }
+  ) => void;
 }
 
 function getPriceDelta(item: ListingItem): { diff: number; label: string; tone: 'up' | 'down' | 'flat' } {
@@ -220,28 +270,104 @@ export function Tab2Listings({
   syncStatus,
   benchmarkPrices,
   isOfflineReadOnly,
+  currentUserLabel = '양두희',
   searchInputRef,
   onCreateListing,
   onUpdateListing,
   onApplyToSimulator,
   onSaveBenchmarkPrices,
+  onShowToast,
 }: Tab2ListingsProps) {
-  const [segment, setSegment] = useState<ComplexSegment>('ALL');
-  const [xiAreaSub, setXiAreaSub] = useState<XiAreaSub>('ALL');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [liveInOnly, setLiveInOnly] = useState(true);
-  const [priceDropOnly, setPriceDropOnly] = useState(false);
-  const [includeInactive, setIncludeInactive] = useState(false);
+  const initialSession = useMemo(() => readTab2Session(), []);
+  const [segment, setSegment] = useState<ComplexSegment>(initialSession.segment ?? 'ALL');
+  const [xiAreaSub, setXiAreaSub] = useState<XiAreaSub>(initialSession.xiAreaSub ?? 'ALL');
+  const [searchQuery, setSearchQuery] = useState(initialSession.searchQuery ?? '');
+  const [liveInOnly, setLiveInOnly] = useState(initialSession.liveInOnly ?? true);
+  const [priceDropOnly, setPriceDropOnly] = useState(initialSession.priceDropOnly ?? false);
+  const [includeInactive, setIncludeInactive] = useState(initialSession.includeInactive ?? false);
   // #33 확장 필터 상태
   const [minPriceManwon, setMinPriceManwon] = useState(0);
   const [maxPriceManwon, setMaxPriceManwon] = useState(0);
-  const [floorTier, setFloorTier] = useState<FloorTierFilter>('ALL');
-  const [minRating, setMinRating] = useState<0 | 4>(0);
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('ALL');
+  const [floorTier, setFloorTier] = useState<FloorTierFilter>(initialSession.floorTier ?? 'ALL');
+  const [minRating, setMinRating] = useState<0 | 4>(initialSession.minRating ?? 0);
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>(initialSession.sourceFilter ?? 'ALL');
+  // #24 부부 반응 필터
+  const [reactionFilter, setReactionFilter] = useState<ReactionFilter>(initialSession.reactionFilter ?? 'ALL');
+  // #20 포레온 동별 단지·역·학교 팝오버
+  const [buildingInfoSheet, setBuildingInfoSheet] = useState<ForeonBuildingInfo | null>(null);
 
-  const [sortKey, setSortKey] = useState<ListingSortKey>('PRICE_ASC');
+  const [sortKey, setSortKey] = useState<ListingSortKey>(initialSession.sortKey ?? 'PRICE_ASC');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(20);
+
+  // #22 네이버 부동산 보고 돌아와도 필터·스크롤 위치 유지
+  const saveSessionState = (overrideScrollY?: number) => {
+    try {
+      const payload: SavedTab2Session = {
+        segment,
+        xiAreaSub,
+        searchQuery,
+        liveInOnly,
+        priceDropOnly,
+        includeInactive,
+        floorTier,
+        minRating,
+        sourceFilter,
+        sortKey,
+        reactionFilter,
+        scrollY: overrideScrollY ?? Math.round(window.scrollY),
+      };
+      window.sessionStorage.setItem(TAB2_SESSION_KEY, JSON.stringify(payload));
+    } catch {
+      // sessionStorage quota or private mode
+    }
+  };
+
+  useEffect(() => {
+    saveSessionState();
+  }, [
+    segment,
+    xiAreaSub,
+    searchQuery,
+    liveInOnly,
+    priceDropOnly,
+    includeInactive,
+    floorTier,
+    minRating,
+    sourceFilter,
+    sortKey,
+    reactionFilter,
+  ]);
+
+  useEffect(() => {
+    if (initialSession.scrollY && initialSession.scrollY > 0) {
+      const targetY = initialSession.scrollY;
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: 'auto' });
+      });
+    }
+    const onSaveScroll = () => {
+      try {
+        const cur = readTab2Session();
+        window.sessionStorage.setItem(
+          TAB2_SESSION_KEY,
+          JSON.stringify({ ...cur, scrollY: Math.round(window.scrollY) })
+        );
+      } catch {
+        // ignore
+      }
+    };
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') onSaveScroll();
+    };
+    window.addEventListener('pagehide', onSaveScroll);
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => {
+      onSaveScroll();
+      window.removeEventListener('pagehide', onSaveScroll);
+      document.removeEventListener('visibilitychange', onVisChange);
+    };
+  }, [initialSession.scrollY]);
 
   // #34 비교 모드
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -383,9 +509,14 @@ export function Tab2Listings({
       if (floorTier !== 'ALL' && detectFloorTier(item.floorInfo) !== floorTier) return false;
       if (minRating > 0 && item.rating < minRating) return false;
       if (sourceFilter !== 'ALL' && item.dataSource !== sourceFilter) return false;
+      if (reactionFilter !== 'ALL') {
+        const consensus = getCoupleConsensus(parseCoupleReactions(item.notes));
+        if (reactionFilter === 'BOTH_LIKE' && consensus !== 'BOTH_LIKE') return false;
+        if (reactionFilter === 'SPLIT' && consensus !== 'DISAGREE') return false;
+      }
 
       if (q) {
-        const hay = `${item.building} ${item.floorInfo} ${item.typeLabel ?? ''} ${item.notes}`.toLowerCase();
+        const hay = `${item.building} ${item.floorInfo} ${item.typeLabel ?? ''} ${stripCoupleReactionTag(item.notes)}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
 
@@ -418,6 +549,7 @@ export function Tab2Listings({
     floorTier,
     minRating,
     sourceFilter,
+    reactionFilter,
     searchQuery,
     sortKey,
   ]);
@@ -518,9 +650,11 @@ export function Tab2Listings({
     if (floorTier !== 'ALL') items.push(floorTier === 'HIGH' ? '고층' : floorTier === 'MID' ? '중층' : '저층');
     if (minRating > 0) items.push(`${minRating}★+`);
     if (sourceFilter !== 'ALL') items.push(getDataSourceLabel(sourceFilter));
+    if (reactionFilter === 'BOTH_LIKE') items.push('둘 다 찜');
+    else if (reactionFilter === 'SPLIT') items.push('의견 다름');
     if (sortKey !== 'PRICE_ASC') items.push(getListingSortLabel(sortKey));
     return items;
-  }, [segment, xiAreaSub, liveInOnly, priceDropOnly, includeInactive, minPriceManwon, maxPriceManwon, floorTier, minRating, sourceFilter, sortKey]);
+  }, [segment, xiAreaSub, liveInOnly, priceDropOnly, includeInactive, minPriceManwon, maxPriceManwon, floorTier, minRating, sourceFilter, reactionFilter, sortKey]);
 
   const resetAllFilters = () => {
     setSegment('ALL');
@@ -534,6 +668,7 @@ export function Tab2Listings({
     setFloorTier('ALL');
     setMinRating(0);
     setSourceFilter('ALL');
+    setReactionFilter('ALL');
     setSortKey('PRICE_ASC');
   };
 
@@ -670,8 +805,15 @@ export function Tab2Listings({
     setSavingId(item.id);
     try {
       const patch: Partial<Pick<ListingItem, 'notes' | 'kbAssessedPriceManwon'>> = {};
-      if (draftNotes[item.id] !== undefined && draftNotes[item.id] !== item.notes) {
-        patch.notes = draftNotes[item.id];
+      const currentCleanNote = stripCoupleReactionTag(item.notes);
+      if (draftNotes[item.id] !== undefined && draftNotes[item.id] !== currentCleanNote) {
+        // 기존 부부 반응 태그를 보존한 채 일반 메모만 업데이트
+        const existingReactions = parseCoupleReactions(item.notes);
+        let mergedNotes = draftNotes[item.id].trim();
+        for (const [actor, reaction] of Object.entries(existingReactions)) {
+          mergedNotes = setCoupleReaction(mergedNotes, actor, reaction);
+        }
+        patch.notes = mergedNotes;
       }
       if (draftKbMap[item.id] !== undefined && draftKbMap[item.id] !== item.kbAssessedPriceManwon) {
         patch.kbAssessedPriceManwon = draftKbMap[item.id];
@@ -681,6 +823,38 @@ export function Tab2Listings({
       }
     } finally {
       setSavingId(null);
+    }
+  };
+
+  // #24 매물별 부부 원탭 반응 토글
+  const mySpouseKey: '양두희' | '최수인' = currentUserLabel.includes('최수인') ? '최수인' : '양두희';
+  const handleCoupleReaction = (item: ListingItem, reaction: CoupleReaction) => {
+    if (isOfflineReadOnly) return;
+    triggerHaptic('light');
+    const nextNotes = setCoupleReaction(item.notes, mySpouseKey, reaction);
+    void onUpdateListing(item.id, { notes: nextNotes });
+  };
+
+  // #41 숨김/거래완료 처리 시 5초 실행취소(Undo) 토스트 제공
+  const handleToggleActive = (item: ListingItem) => {
+    if (isOfflineReadOnly) return;
+    triggerHaptic('medium');
+    const willHide = item.isActive;
+    void onUpdateListing(item.id, { isActive: !willHide });
+    if (willHide && onShowToast) {
+      const label = isGodeokXiListing(item)
+        ? '고덕자이'
+        : isGodeokIparkListing(item)
+          ? '고센아'
+          : '포레온';
+      onShowToast(`${label} ${item.building}을(를) 숨겼습니다.`, {
+        severity: 'info',
+        actionLabel: '방금 취소',
+        durationMs: 5000,
+        onAction: () => {
+          void onUpdateListing(item.id, { isActive: true });
+        },
+      });
     }
   };
 
@@ -851,12 +1025,45 @@ export function Tab2Listings({
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="검색어 지우기"
-              className="absolute right-2 flex h-8 w-8 items-center justify-center rounded-full border-0 bg-transparent"
+              className="absolute right-1 flex h-11 w-11 items-center justify-center rounded-full border-0 bg-transparent"
               style={{ color: 'var(--apple-label-tertiary)' }}
             >
               <X size={15} aria-hidden="true" />
             </button>
           )}
+        </div>
+
+        {/* #24 부부 반응 빠른 필터 칩 */}
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="부부 의견 필터">
+          {(
+            [
+              { id: 'BOTH_LIKE', label: '둘 다 찜 ❤️' },
+              { id: 'SPLIT', label: '의견 다름' },
+            ] as const
+          ).map((chip) => {
+            const active = reactionFilter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  triggerHaptic('light');
+                  setReactionFilter((prev) => (prev === chip.id ? 'ALL' : chip.id));
+                }}
+                className="apple-pressable rounded-full border-0 px-3 font-medium"
+                style={{
+                  minHeight: 'var(--touch-min)',
+                  fontSize: 'var(--text-caption)',
+                  background: active ? 'var(--apple-blue-tint)' : 'var(--apple-bg-secondary)',
+                  color: active ? 'var(--apple-blue-text)' : 'var(--apple-label-secondary)',
+                  boxShadow: active ? 'none' : 'var(--shadow-card)',
+                }}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
         </div>
 
         {/* 자이 참고 전용 요약 */}
@@ -1020,11 +1227,17 @@ export function Tab2Listings({
               const isBlocked = item.occupancyStatus === 'TENANT_BLOCKED';
               const isExpanded = expandedId === item.id;
               const safeUrl = sanitizeExternalUrl(item.sourceUrl);
-              const noteValue = draftNotes[item.id] ?? item.notes;
+              const cleanNote = stripCoupleReactionTag(item.notes);
+              const noteValue = draftNotes[item.id] ?? cleanNote;
               const kbValue = draftKbMap[item.id] ?? item.kbAssessedPriceManwon;
-              const detailDirty = noteValue !== item.notes || kbValue !== item.kbAssessedPriceManwon;
+              const detailDirty = noteValue !== cleanNote || kbValue !== item.kbAssessedPriceManwon;
               const isXi = isGodeokXiListing(item);
               const isForeon = isForeonComplex(item.complex);
+              const foreonInfo = isForeon ? lookupForeonBuildingInfo(item.building) : null;
+              const reactions = parseCoupleReactions(item.notes);
+              const myReaction = reactions[mySpouseKey] ?? null;
+              const spouseEntries = Object.entries(reactions).filter(([actor]) => actor !== mySpouseKey);
+              const consensus = getCoupleConsensus(reactions);
               const shortComplex = isXi ? '고덕자이' : isGodeokIparkListing(item) ? '고센아' : '포레온';
               const ev = evalCache.get(item.id);
               const verdictMeta = ev ? getVerdictMeta(ev.verdict) : null;
@@ -1071,8 +1284,7 @@ export function Tab2Listings({
                         triggerHaptic('medium');
                         void onUpdateListing(item.id, { rating: item.rating >= 5 ? 3 : 5 });
                       } else {
-                        triggerHaptic('medium');
-                        void onUpdateListing(item.id, { isActive: !item.isActive });
+                        handleToggleActive(item);
                       }
                     }
                     swipeStartRef.current = null;
@@ -1096,7 +1308,7 @@ export function Tab2Listings({
                       type="button"
                       aria-expanded={isExpanded}
                       onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                      className="apple-pressable flex min-w-0 flex-1 items-center justify-between gap-2 border-0 bg-transparent py-3 pr-4 pl-1 text-left"
+                      className="apple-pressable flex min-w-0 flex-1 items-center justify-between gap-2 border-0 bg-transparent py-3 pr-2 pl-1 text-left"
                       style={{ color: 'var(--apple-label-primary)' }}
                     >
                       <div className="min-w-0 flex-1">
@@ -1122,6 +1334,23 @@ export function Tab2Listings({
                               {verdictMeta.label} {formatCompactEok(ev.surplusOrShortfallManwon, true)}
                             </span>
                           )}
+                          {/* #24 부부 반응 합의 배지 */}
+                          {consensus === 'BOTH_LIKE' && (
+                            <span
+                              className="apple-pill-green shrink-0 rounded-full px-1.5 py-0.5 font-semibold"
+                              style={{ fontSize: '0.6875rem' }}
+                            >
+                              둘 다 찜 ❤️
+                            </span>
+                          )}
+                          {consensus === 'DISAGREE' && (
+                            <span
+                              className="apple-pill-orange shrink-0 rounded-full px-1.5 py-0.5 font-semibold"
+                              style={{ fontSize: '0.6875rem' }}
+                            >
+                              의견 다름
+                            </span>
+                          )}
                         </div>
                         <p
                           className="m-0 mt-0.5 truncate"
@@ -1130,6 +1359,7 @@ export function Tab2Listings({
                             color: 'var(--apple-label-secondary)',
                           }}
                         >
+                          {foreonInfo ? `${foreonInfo.complexNum}단지 · ` : ''}
                           {item.floorInfo} ·{' '}
                           <span style={{ color: isBlocked ? 'var(--apple-red-text)' : undefined }}>
                             {OCCUPANCY_SHORT[item.occupancyStatus]}
@@ -1170,6 +1400,23 @@ export function Tab2Listings({
                         )}
                       </div>
                     </button>
+
+                    {/* #20 포레온 동별 단지·역·학교 원탭 확인 버튼 */}
+                    {foreonInfo && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('light');
+                          setBuildingInfoSheet(foreonInfo);
+                        }}
+                        aria-label={`${item.building} 단지·역·학교 정보 보기`}
+                        title={`${foreonInfo.complexNum}단지 · ${foreonInfo.nearestStation}`}
+                        className="apple-pressable flex h-11 w-11 shrink-0 items-center justify-center border-0 bg-transparent pr-2"
+                        style={{ color: 'var(--apple-blue-text)' }}
+                      >
+                        <MapPin size={16} strokeWidth={1.75} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
 
                   {/* 펼쳐진 상세 영역 (#16 다크모드 엘리베이션, #29 KB/입주상태/활성 편집) */}
@@ -1194,11 +1441,67 @@ export function Tab2Listings({
                             href={safeUrl}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={() => saveSessionState(window.scrollY)}
                             className="inline-flex shrink-0 items-center gap-0.5 font-medium"
                           >
                             원문
                             <ExternalLink size={11} strokeWidth={1.5} aria-hidden="true" />
                           </a>
+                        )}
+                      </div>
+
+                      {/* #24 매물별 부부 원탭 반응 */}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5" role="group" aria-label={`${item.building} 부부 반응`}>
+                          {(
+                            [
+                              { key: 'LIKE', label: '❤️ 찜' },
+                              { key: 'HOLD', label: '🤔 보류' },
+                              { key: 'PASS', label: '✕ 패스' },
+                            ] as Array<{ key: CoupleReaction; label: string }>
+                          ).map((btn) => {
+                            const active = myReaction === btn.key;
+                            return (
+                              <button
+                                key={btn.key}
+                                type="button"
+                                disabled={isOfflineReadOnly}
+                                aria-pressed={active}
+                                onClick={() => handleCoupleReaction(item, btn.key)}
+                                className="apple-pressable rounded-full border-0 px-3 font-semibold"
+                                style={{
+                                  minHeight: 'var(--touch-min)',
+                                  fontSize: 'var(--text-caption)',
+                                  background: active
+                                    ? btn.key === 'LIKE'
+                                      ? 'var(--apple-green-tint)'
+                                      : btn.key === 'HOLD'
+                                        ? 'var(--apple-orange-tint)'
+                                        : 'var(--apple-red-tint)'
+                                    : 'var(--apple-bg-secondary)',
+                                  color: active
+                                    ? btn.key === 'LIKE'
+                                      ? 'var(--apple-green-text)'
+                                      : btn.key === 'HOLD'
+                                        ? 'var(--apple-orange-text)'
+                                        : 'var(--apple-red-text)'
+                                    : 'var(--apple-label-secondary)',
+                                }}
+                              >
+                                {btn.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {spouseEntries.length > 0 && (
+                          <span style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}>
+                            {spouseEntries
+                              .map(
+                                ([actor, r]) =>
+                                  `${actor}: ${r === 'LIKE' ? '❤️ 찜' : r === 'HOLD' ? '🤔 보류' : '✕ 패스'}`
+                              )
+                              .join(' · ')}
+                          </span>
                         )}
                       </div>
 
@@ -1283,10 +1586,7 @@ export function Tab2Listings({
                           {!isOfflineReadOnly && (
                             <button
                               type="button"
-                              onClick={() => {
-                                triggerHaptic('light');
-                                void onUpdateListing(item.id, { isActive: !item.isActive });
-                              }}
+                              onClick={() => handleToggleActive(item)}
                               className="apple-btn-secondary apple-pressable px-3"
                               style={{ fontSize: 'var(--text-caption)', whiteSpace: 'nowrap' }}
                             >
@@ -1909,6 +2209,51 @@ export function Tab2Listings({
               </button>
             </div>
           </form>
+        )}
+      </SheetDialog>
+
+      {/* #20 포레온 동별 단지·역·학교 안내 시트 */}
+      <SheetDialog
+        open={buildingInfoSheet !== null}
+        title={buildingInfoSheet ? `올림픽파크포레온 ${buildingInfoSheet.buildingNumber}동` : '동 정보'}
+        onClose={() => setBuildingInfoSheet(null)}
+      >
+        {buildingInfoSheet && (
+          <div className="flex flex-col gap-3">
+            <div className="card divide-y" style={{ borderColor: 'var(--apple-separator)' }}>
+              <div className="flex items-center justify-between px-4 py-3">
+                <span style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}>소속 단지</span>
+                <span className="font-semibold" style={{ fontSize: 'var(--text-subhead)' }}>
+                  {buildingInfoSheet.complexLabel}
+                </span>
+              </div>
+              <div className="flex items-center justify-between px-4 py-3">
+                <span style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}>가까운 역</span>
+                <span className="font-semibold text-right" style={{ fontSize: 'var(--text-subhead)' }}>
+                  {buildingInfoSheet.nearestStation} · {buildingInfoSheet.stationWalkNote}
+                </span>
+              </div>
+              <div className="flex items-center justify-between px-4 py-3">
+                <span style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}>초등학교</span>
+                <span className="font-semibold" style={{ fontSize: 'var(--text-subhead)' }}>
+                  {buildingInfoSheet.elementarySchool}
+                </span>
+              </div>
+              <div className="px-4 py-3">
+                <span
+                  className="block mb-1"
+                  style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}
+                >
+                  동·단지 특징
+                </span>
+                <ul className="m-0 flex flex-col gap-1 pl-4" style={{ fontSize: 'var(--text-subhead)' }}>
+                  {buildingInfoSheet.highlights.map((h) => (
+                    <li key={h}>{h}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
         )}
       </SheetDialog>
     </div>

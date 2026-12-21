@@ -45,9 +45,11 @@ import {
   sanitizeExternalUrl,
 } from '../utils/format';
 import { triggerHaptic } from '../utils/haptics';
+import type { ViewDensity } from '../utils/userComfort';
 import { AppleSelectMenu } from './shared/AppleSelectMenu';
 import { NumericManwonInput } from './shared/NumericManwonInput';
 import { SheetDialog } from './shared/SheetDialog';
+import { TermTooltip } from './shared/TermTooltip';
 
 export type SimulatorTargetMode = 'FOREON_59' | 'FOREON_84' | 'APPLIED_LISTING';
 
@@ -92,6 +94,8 @@ interface Tab3SimulatorProps {
   deltaBriefing: DeltaBriefingSummary;
   appliedListing: ListingItem | null;
   initialUnit?: 'FOREON_59' | 'FOREON_84';
+  viewDensity?: ViewDensity;
+  onChangeViewDensity?: (density: ViewDensity) => void;
   manualForeon59Manwon: number;
   manualForeon84Manwon: number;
   isDirty: boolean;
@@ -142,6 +146,8 @@ export function Tab3Simulator({
   deltaBriefing,
   appliedListing,
   initialUnit = 'FOREON_59',
+  viewDensity = 'detailed',
+  onChangeViewDensity,
   manualForeon59Manwon,
   manualForeon84Manwon,
   isDirty,
@@ -618,6 +624,28 @@ export function Tab3Simulator({
             시뮬레이터
           </h2>
           <div className="flex items-center gap-1">
+            {onChangeViewDensity && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  onChangeViewDensity(viewDensity === 'simple' ? 'detailed' : 'simple');
+                }}
+                aria-pressed={viewDensity === 'simple'}
+                className="apple-pressable inline-flex items-center rounded-full border-0 px-2.5 font-medium"
+                style={{
+                  minHeight: 'var(--touch-min)',
+                  fontSize: 'var(--text-caption)',
+                  background:
+                    viewDensity === 'simple' ? 'var(--apple-blue-tint)' : 'var(--apple-bg-secondary)',
+                  color:
+                    viewDensity === 'simple' ? 'var(--apple-blue-text)' : 'var(--apple-label-primary)',
+                  boxShadow: 'var(--shadow-card)',
+                }}
+              >
+                {viewDensity === 'simple' ? '간단히' : '자세히'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSnapshotSheetOpen(true)}
@@ -915,7 +943,7 @@ export function Tab3Simulator({
                         aria-label="시뮬레이션 결과 복사"
                         className="apple-pressable inline-flex items-center gap-1 rounded-full border-0 px-2.5 font-semibold"
                         style={{
-                          minHeight: '2rem',
+                          minHeight: 'var(--touch-min)',
                           fontSize: 'var(--text-caption)',
                           background: 'var(--apple-blue-tint)',
                           color: 'var(--apple-blue-text)',
@@ -931,8 +959,8 @@ export function Tab3Simulator({
             )}
           </section>
 
-          {/* #43 자금 흐름 워터폴 차트 */}
-          {targetContext.price > 0 && (
+          {/* #43 자금 흐름 워터폴 차트 (#3 간단히 보기에서는 숨김) */}
+          {targetContext.price > 0 && viewDensity !== 'simple' && (
             <section className="card p-4" aria-label="자금 흐름 워터폴">
               <h3
                 className="m-0 mb-2.5 font-semibold"
@@ -982,12 +1010,21 @@ export function Tab3Simulator({
         <div className="flex flex-col gap-5 lg:col-span-7">
           {/* 3. Loan 3-Option Comparison (#44 탭 확장 + 전략 핀 고정) */}
           <section className="flex flex-col gap-1.5" aria-label="대출 3안 비교">
-            <div className="flex items-baseline justify-between px-1">
-              <h3 className="m-0 font-semibold" style={{ fontSize: 'var(--text-subhead)', color: 'var(--apple-label-secondary)' }}>
+            <div className="flex items-center justify-between gap-2 px-1">
+              <h3
+                className="m-0 inline-flex items-center gap-1 font-semibold"
+                style={{ fontSize: 'var(--text-subhead)', color: 'var(--apple-label-secondary)' }}
+              >
                 대출 전략 {pinnedStrategy ? '(고정 적용 중)' : ''}
+                <TermTooltip termKey="STRESS_DSR" />
+                <TermTooltip termKey="HIGH_RISK_MORTGAGE" />
               </h3>
-              <span className="numeric" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
+              <span
+                className="numeric inline-flex items-center gap-0.5"
+                style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}
+              >
                 시가 상한 {formatCompactEok(loanComparison.assessedPriceCapManwon)}
+                <TermTooltip termKey="PRICE_CAP" />
               </span>
             </div>
 
@@ -1525,8 +1562,12 @@ export function Tab3Simulator({
 
           {/* 5. Tax Summary (#51 연도별 양도세 원탭 전환) */}
           <section className="flex flex-col gap-1.5" aria-label="세금 요약">
-            <h3 className="m-0 px-1 font-semibold" style={{ fontSize: 'var(--text-subhead)', color: 'var(--apple-label-secondary)' }}>
+            <h3
+              className="m-0 inline-flex items-center gap-1 px-1 font-semibold"
+              style={{ fontSize: 'var(--text-subhead)', color: 'var(--apple-label-secondary)' }}
+            >
               세금 요약
+              <TermTooltip termKey="LTHD" />
             </h3>
 
             <div className="card overflow-hidden">
