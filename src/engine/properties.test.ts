@@ -123,6 +123,27 @@ test('Property: calcOneHouseJointCgt is 0 on loss or <=12억 exempt, and monoton
   }
 });
 
+test('Property: calcOneHouseJointCgt handles 100:0 and 0:100 without NaN and 50:50 <= 100:0', () => {
+  const years: Array<2027 | 2028 | 2029> = [2027, 2028, 2029];
+  const scenarios = [
+    { sellPriceManwon: 185000, acquisitionCostManwon: 100000, holdYears: 8, resideYears: 8 },
+    { sellPriceManwon: 250000, acquisitionCostManwon: 80000, holdYears: 1, resideYears: 1 },
+  ];
+
+  for (const sellYear of years) {
+    for (const s of scenarios) {
+      const soloA = calcOneHouseJointCgt({ ...s, sellYear, ratios: [1, 0] });
+      const soloB = calcOneHouseJointCgt({ ...s, sellYear, ratios: [0, 1] });
+      const split5050 = calcOneHouseJointCgt({ ...s, sellYear, ratios: [0.5, 0.5] });
+
+      assert.ok(Number.isFinite(soloA.totalTaxManwon) && soloA.totalTaxManwon > 0);
+      assert.ok(Number.isFinite(soloB.totalTaxManwon) && soloB.totalTaxManwon > 0);
+      assert.equal(soloA.totalTaxManwon, soloB.totalTaxManwon);
+      assert.ok(split5050.totalTaxManwon <= soloA.totalTaxManwon);
+    }
+  }
+});
+
 test('Property: calcMortgageLimitByAssessedPrice is non-increasing step function', () => {
   const rng = createRng(404);
   for (let i = 0; i < 200; i++) {

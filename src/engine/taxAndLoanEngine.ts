@@ -209,7 +209,7 @@ export function calcBrokerageFee(params: {
 
 // 3. 기본 누진세율
 export function calcProgressiveIncomeTax(taxBaseManwon: number): number {
-  if (taxBaseManwon <= 0) return 0;
+  if (!Number.isFinite(taxBaseManwon) || taxBaseManwon <= 0) return 0;
   if (taxBaseManwon <= 1400) return taxBaseManwon * 0.06;
   if (taxBaseManwon <= 5000) return taxBaseManwon * 0.15 - 126;
   if (taxBaseManwon <= 8800) return taxBaseManwon * 0.24 - 576;
@@ -290,8 +290,12 @@ export function calcOneHouseJointCgt(params: {
   ];
 
   ratios.forEach((ratio, idx) => {
+    if (ratio <= 0) return;
     const shareGain = taxableTotalGain * ratio;
-    const personCap = cfg.lthdCapPerHousehold ? deductionCapManwon * ratio : deductionCapManwon;
+    const personCap =
+      cfg.lthdCapPerHousehold && Number.isFinite(deductionCapManwon)
+        ? deductionCapManwon * ratio
+        : deductionCapManwon;
     const cappedDeduction = Math.min(shareGain * deductionRate, personCap);
     const taxBase = Math.max(0, shareGain - cappedDeduction - basicDeductionPerPerson);
     const personTotal = calcProgressiveIncomeTax(taxBase) * 1.1;
