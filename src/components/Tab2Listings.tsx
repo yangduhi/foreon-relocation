@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
-  ArrowUpDown,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -46,6 +45,7 @@ import {
 } from '../utils/listingSort';
 import { NumericManwonInput } from './shared/NumericManwonInput';
 import { SheetDialog } from './shared/SheetDialog';
+import { SortMenu } from './shared/SortMenu';
 
 type ComplexSegment = 'ALL' | 'GODEOK_74' | 'FOREON_59' | 'FOREON_84' | 'GODEOK_XI_REF';
 type XiAreaSub = 'ALL' | '59' | '74' | '84';
@@ -638,7 +638,7 @@ export function Tab2Listings({
           </div>
         )}
 
-        <div className="flex w-full items-center justify-between gap-2 px-0.5">
+        <div className="relative z-20 flex w-full items-center justify-between gap-2 px-0.5">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <span
               className="min-w-0 truncate numeric"
@@ -665,26 +665,12 @@ export function Tab2Listings({
             )}
           </div>
 
-          <label className="apple-sort-pill">
-            <ArrowUpDown
-              size={13}
-              strokeWidth={1.7}
-              className="shrink-0"
-              style={{ color: 'var(--apple-label-secondary)' }}
-              aria-hidden="true"
-            />
-            <select
-              aria-label="매물 정렬 기준"
-              value={sortKey}
-              onChange={(e) => setSortKey(e.target.value as ListingSortKey)}
-            >
-              {LISTING_SORT_OPTIONS.map((opt) => (
-                <option key={opt.key} value={opt.key}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SortMenu
+            ariaLabel="매물 정렬 기준"
+            value={sortKey}
+            options={LISTING_SORT_OPTIONS}
+            onChange={setSortKey}
+          />
         </div>
       </section>
 
