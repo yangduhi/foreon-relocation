@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { type AreaBandKey, isForeonComplex, isInAreaBand } from '../domain/schema';
 import { evaluateUpgradeAffordability } from '../engine/taxAndLoanEngine';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import type { CreateListingInput } from '../ports';
 import { parseListingText } from '../services/regexListingParser';
 import type {
@@ -483,8 +484,10 @@ export function Tab2Listings({
     };
   }, [listings, includeInactive, liveInOnly, priceDropOnly]);
 
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 180);
+
   const filteredListings = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = debouncedSearchQuery.trim().toLowerCase();
     const filtered = listings.filter((item) => {
       if (!includeInactive && !item.isActive) return false;
       if (liveInOnly && item.occupancyStatus === 'TENANT_BLOCKED') return false;
@@ -529,7 +532,7 @@ export function Tab2Listings({
     floorTier,
     minRating,
     sourceFilter,
-    searchQuery,
+    debouncedSearchQuery,
     sortKey,
   ]);
 

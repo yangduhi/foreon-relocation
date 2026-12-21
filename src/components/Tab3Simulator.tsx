@@ -558,7 +558,9 @@ export function Tab3Simulator({
     const ok = await copyTextToClipboard(lines.join('\n'));
     triggerHaptic(ok ? 'success' : 'warning');
     onNotifyToast?.(
-      ok ? '시뮬레이션 요약을 클립보드에 복사했습니다.' : '복사에 실패했습니다.',
+      ok
+        ? '시뮬레이션 요약을 클립보드에 복사했습니다.'
+        : '시뮬레이션 요약을 복사하지 못했습니다. 브라우저 복사 권한을 확인한 뒤 다시 시도해 주세요.',
       ok ? 'success' : 'warning'
     );
   };
@@ -1626,7 +1628,7 @@ export function Tab3Simulator({
                         }}
                         className="apple-pressable flex w-full items-center justify-between rounded-lg border-0 px-2.5 py-2 text-left"
                         style={{
-                          minHeight: '2.5rem',
+                          minHeight: 'var(--touch-min)',
                           fontSize: 'var(--text-caption)',
                           background: selected ? 'var(--apple-blue-tint)' : 'transparent',
                           color: selected ? 'var(--apple-blue-text)' : 'var(--apple-label-secondary)',
@@ -1755,7 +1757,7 @@ export function Tab3Simulator({
                         className="apple-pressable rounded-lg border-0 px-2 font-semibold"
                         style={{
                           minHeight: '2rem',
-                          fontSize: '0.6875rem',
+                          fontSize: 'var(--text-caption)',
                           background: matrixStepManwon === step ? 'var(--apple-blue-tint)' : 'var(--apple-bg-tertiary)',
                           color: matrixStepManwon === step ? 'var(--apple-blue-text)' : 'var(--apple-label-secondary)',
                         }}
@@ -1771,6 +1773,7 @@ export function Tab3Simulator({
                     매도·매수가 입력 시 표시됩니다.
                   </p>
                 ) : (
+                  <div className="overflow-x-auto">
                   <table className="apple-table" aria-label="매도가 매수가 교차 과부족 표">
                     <thead>
                       <tr style={{ borderBottom: '1px solid var(--apple-separator)' }}>
@@ -1824,7 +1827,7 @@ export function Tab3Simulator({
                                   <span className="numeric font-bold" style={{ fontSize: 'var(--text-caption)' }}>
                                     {formatCompactEok(cell.surplus, true)}
                                   </span>
-                                  <span className="numeric" style={{ fontSize: '0.6875rem', opacity: 0.85 }}>
+                                  <span className="numeric" style={{ fontSize: 'var(--text-caption)', opacity: 0.85 }}>
                                     월 {Math.round(cell.monthlyPayment).toLocaleString()}만
                                   </span>
                                 </button>
@@ -1835,6 +1838,7 @@ export function Tab3Simulator({
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </div>
             )}
@@ -1940,7 +1944,7 @@ export function Tab3Simulator({
                 className="apple-btn-secondary apple-pressable px-3"
                 style={{ fontSize: 'var(--text-subhead)' }}
               >
-                취소
+                변경 되돌리기
               </button>
               <button
                 type="button"

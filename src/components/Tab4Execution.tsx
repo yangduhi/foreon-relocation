@@ -1282,7 +1282,7 @@ export function Tab4Execution({
                                   className="apple-btn-secondary apple-pressable px-2.5"
                                   style={{ fontSize: 'var(--text-caption)' }}
                                 >
-                                  취소
+                                  삭제 취소
                                 </button>
                                 <button
                                   type="button"
@@ -1516,7 +1516,7 @@ export function Tab4Execution({
                                   className="apple-btn-secondary apple-pressable px-2.5"
                                   style={{ fontSize: 'var(--text-caption)' }}
                                 >
-                                  취소
+                                  삭제 취소
                                 </button>
                                 <button
                                   type="button"

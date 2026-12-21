@@ -457,7 +457,7 @@ export function LoginGate({
                 className="apple-progress-fill"
                 style={{
                   transform: `scaleX(${Math.min(0.92, 0.35 + (authElapsedSec - 10) * 0.04)})`,
-                  background: '#FFFFFF',
+                  background: 'var(--apple-on-accent)',
                 }}
               />
             </div>
@@ -560,7 +560,7 @@ export function LoginGate({
             className={`apple-input w-full px-3 text-center font-semibold tracking-[0.25em] ${
               pinError ? 'input-error' : ''
             }`}
-            style={{ fontSize: 'var(--text-caption)', minHeight: '2.5rem' }}
+            style={{ fontSize: 'var(--text-caption)', minHeight: 'var(--touch-min)' }}
           />
 
           {failCount > 0 && !pinError && (

@@ -30,6 +30,7 @@ import {
   nowKstIso,
 } from '../utils/format';
 import { triggerHaptic } from '../utils/haptics';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { downloadTextFile } from '../utils/icsExport';
 import { GoldenTestPanel } from './shared/GoldenTestPanel';
 import { PWAInstallButton } from './shared/PWAInstallButton';
@@ -84,6 +85,7 @@ export function SettingsSheet({
   // #67 Activity log search & spouse filter
   const [showLogs, setShowLogs] = useState(false);
   const [logQuery, setLogQuery] = useState('');
+  const debouncedLogQuery = useDebouncedValue(logQuery, 180);
   const [spouseFilter, setSpouseFilter] = useState<'ALL' | '양두희' | '최수인'>('ALL');
   const [showSyncStatus, setShowSyncStatus] = useState(false);
 
@@ -106,7 +108,7 @@ export function SettingsSheet({
   }, [activityLog, currentSpouseName]);
 
   const filteredLogs = useMemo(() => {
-    const q = logQuery.trim().toLowerCase();
+    const q = debouncedLogQuery.trim().toLowerCase();
     return activityLog.filter((log) => {
       const actor = formatSpouseName(log.actorLabel);
       if (spouseFilter !== 'ALL' && !actor.includes(spouseFilter)) return false;
@@ -114,7 +116,7 @@ export function SettingsSheet({
       const summary = formatSpouseName(log.summary).toLowerCase();
       return summary.includes(q) || actor.toLowerCase().includes(q);
     });
-  }, [activityLog, logQuery, spouseFilter]);
+  }, [activityLog, debouncedLogQuery, spouseFilter]);
 
   const handleEnableCache = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -226,7 +228,9 @@ export function SettingsSheet({
       setPendingRestore(null);
       triggerHaptic('success');
     } catch {
-      setRestoreError('복원 저장 중 오류가 발생했습니다.');
+      setRestoreError(
+        '복원 데이터를 저장하지 못했습니다. 네트워크 연결과 백업 파일 형식을 확인한 뒤 다시 시도해 주세요.'
+      );
     } finally {
       setRestoring(false);
     }
@@ -476,7 +480,7 @@ export function SettingsSheet({
                         className="apple-btn-secondary apple-pressable"
                         style={{ fontSize: 'var(--text-subhead)' }}
                       >
-                        취소
+                        PIN 설정 닫기
                       </button>
                       <button
                         type="submit"
@@ -484,7 +488,7 @@ export function SettingsSheet({
                         className="apple-btn-primary apple-pressable"
                         style={{ fontSize: 'var(--text-subhead)' }}
                       >
-                        {pinSaving ? '저장 중...' : '저장'}
+                        {pinSaving ? '저장 중...' : 'PIN 저장'}
                       </button>
                     </div>
                   </form>
@@ -540,7 +544,7 @@ export function SettingsSheet({
                         className="apple-btn-secondary apple-pressable"
                         style={{ fontSize: 'var(--text-subhead)' }}
                       >
-                        취소
+                        유지하기
                       </button>
                       <button
                         type="button"
@@ -627,16 +631,16 @@ export function SettingsSheet({
                     disabled={restoring}
                     onClick={() => setPendingRestore(null)}
                     className="apple-btn-secondary apple-pressable"
-                    style={{ fontSize: 'var(--text-caption)', minHeight: '2.5rem' }}
+                    style={{ fontSize: 'var(--text-caption)', minHeight: 'var(--touch-min)' }}
                   >
-                    취소
+                    복원 취소
                   </button>
                   <button
                     type="button"
                     disabled={restoring}
                     onClick={() => void handleConfirmRestore()}
                     className="apple-btn-primary apple-pressable"
-                    style={{ fontSize: 'var(--text-caption)', minHeight: '2.5rem' }}
+                    style={{ fontSize: 'var(--text-caption)', minHeight: 'var(--touch-min)' }}
                   >
                     {restoring ? '복원 중...' : '복원 적용'}
                   </button>
@@ -710,7 +714,7 @@ export function SettingsSheet({
                   className="apple-btn-secondary apple-pressable"
                   style={{ fontSize: 'var(--text-subhead)' }}
                 >
-                  취소
+                  로그인 유지
                 </button>
                 <button
                   type="button"
@@ -814,7 +818,7 @@ export function SettingsSheet({
                     placeholder="변경 내용 검색"
                     aria-label="변경 이력 검색"
                     className="apple-input w-full pl-8 pr-3"
-                    style={{ minHeight: '2.5rem', fontSize: 'var(--text-caption)' }}
+                    style={{ minHeight: 'var(--touch-min)', fontSize: 'var(--text-caption)' }}
                   />
                 </div>
                 <div

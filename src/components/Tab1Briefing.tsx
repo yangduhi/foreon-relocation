@@ -259,7 +259,9 @@ export function Tab1Briefing({
     const ok = await copyTextToClipboard(lines.join('\n'));
     triggerHaptic(ok ? 'success' : 'warning');
     onNotifyToast?.(
-      ok ? '카카오톡 공유용 브리핑 요약을 복사했습니다.' : '클립보드 복사에 실패했습니다.',
+      ok
+        ? '카카오톡 공유용 브리핑 요약을 복사했습니다.'
+        : '클립보드에 복사하지 못했습니다. 브라우저 복사 권한을 확인한 뒤 다시 시도해 주세요.',
       ok ? 'success' : 'warning'
     );
   };
@@ -1145,7 +1147,7 @@ export function Tab1Briefing({
             className="apple-btn-primary apple-pressable w-full"
             style={{ minHeight: 'var(--touch-min)', fontSize: 'var(--text-body)' }}
           >
-            확인
+            브리핑 닫기
           </button>
         </div>
       </SheetDialog>

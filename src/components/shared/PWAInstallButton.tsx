@@ -145,7 +145,7 @@ export function PWAInstallButton({ onInstalled }: PWAInstallButtonProps) {
             className="apple-btn-primary apple-pressable w-full px-4"
             style={{ fontSize: 'var(--text-subhead)' }}
           >
-            확인
+            안내 닫기
           </button>
         </div>
       </SheetDialog>

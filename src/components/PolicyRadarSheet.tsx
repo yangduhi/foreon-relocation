@@ -702,6 +702,7 @@ export function PolicyRadarSheet({
               </div>
             </div>
 
+            <div className="overflow-x-auto">
             <table className="apple-table" aria-label="변경 비교">
               <tbody>
                 {pendingDiffKeys.length === 0 ? (
@@ -755,6 +756,7 @@ export function PolicyRadarSheet({
                 )}
               </tbody>
             </table>
+            </div>
 
             {impactPreview && (
               <div
@@ -852,7 +854,7 @@ export function PolicyRadarSheet({
                 className="apple-btn-secondary apple-pressable"
                 style={{ fontSize: 'var(--text-subhead)' }}
               >
-                취소
+                적용 취소
               </button>
               <button
                 type="button"
@@ -1777,6 +1779,7 @@ export function PolicyRadarSheet({
                           className="pt-2"
                           style={{ borderTop: '1px solid var(--apple-separator)' }}
                         >
+                          <div className="overflow-x-auto">
                           <table className="apple-table mb-2" aria-label="제안 변경값">
                             <tbody>
                               {patchKeys.map((k, i) => (
@@ -1816,6 +1819,7 @@ export function PolicyRadarSheet({
                               ))}
                             </tbody>
                           </table>
+                          </div>
                           <button
                             type="button"
                             disabled={isOfflineReadOnly || Boolean(alert.appliedVersion)}
