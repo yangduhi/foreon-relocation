@@ -6,7 +6,7 @@ import { getListingPriceDiffManwon, sortListings } from './listingSort';
 function makeListing(overrides: Partial<ListingItem> & { id: string }): ListingItem {
   return {
     complex: 'OLYMPIC_PARK_FOREON',
-    dataSource: 'NAVER_PC',
+    dataSource: 'NAVER_LOCAL_BRIDGE',
     building: '101동',
     areaM2: 59.9,
     floorInfo: '10/35층',

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
@@ -21,20 +22,6 @@ function collectTestFiles(dir) {
   return results.sort();
 }
 
-function resolveEsbuildBinary() {
-  const candidates = [
-    path.join(repoRoot, 'node_modules', '.bin', 'esbuild'),
-    '/app/node_modules/.bin/esbuild',
-    'esbuild',
-  ];
-  for (const bin of candidates) {
-    if (bin === 'esbuild' || fs.existsSync(bin)) {
-      return bin;
-    }
-  }
-  throw new Error('esbuild binary not found. Run npm install first.');
-}
-
 const testFiles = collectTestFiles(srcDir);
 if (testFiles.length === 0) {
   console.error('No *.test.ts files found under src/');
@@ -51,19 +38,15 @@ try {
     .join('\n');
   fs.writeFileSync(entryFile, `${imports}\n`, 'utf8');
 
-  const esbuildBin = resolveEsbuildBinary();
-  execFileSync(
-    esbuildBin,
-    [
-      entryFile,
-      '--bundle',
-      '--platform=node',
-      '--format=esm',
-      `--outfile=${bundleFile}`,
-      '--log-level=error',
-    ],
-    { cwd: repoRoot, stdio: 'inherit' }
-  );
+  await build({
+    entryPoints: [entryFile],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    outfile: bundleFile,
+    logLevel: 'error',
+    absWorkingDir: repoRoot,
+  });
 
   execFileSync(process.execPath, ['--test', bundleFile], {
     cwd: repoRoot,

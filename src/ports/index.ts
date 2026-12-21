@@ -135,7 +135,7 @@ export const browserHttpPort: HttpPort = {
  */
 export interface CryptoPort {
   subtle: SubtleCrypto;
-  getRandomValues<T extends ArrayBufferView>(array: T): T;
+  getRandomValues<T extends ArrayBufferView<ArrayBuffer>>(array: T): T;
 }
 
 export function getDefaultCryptoPort(): CryptoPort {
