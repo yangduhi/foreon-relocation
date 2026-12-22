@@ -1274,7 +1274,135 @@ html:has(.foreon-login-root) {
     animation: none;
   }
   .apple-segmented-thumb,
-  .pin-dot {
+  .pin-dot,
+  .asking-capsule-bar,
+  .asking-tooltip-pop {
     transition: none;
+    animation: none;
   }
+}
+
+/* ============================================================
+ * Asking Distribution Chart (E안 + I안: 3-Zone + Capsule Glow)
+ * ============================================================ */
+.asking-zone-budget {
+  background: rgba(52, 199, 89, 0.085);
+  border: 1px solid rgba(52, 199, 89, 0.16);
+}
+.asking-zone-over {
+  background: var(--apple-bg-grouped);
+  border: 1px solid var(--apple-separator);
+}
+.asking-zone-regulation {
+  background: rgba(255, 59, 48, 0.08);
+  border: 1px solid rgba(255, 59, 48, 0.18);
+}
+
+:root[data-theme="dark"] .asking-zone-budget {
+  background: rgba(48, 209, 88, 0.11);
+  border-color: rgba(48, 209, 88, 0.22);
+}
+:root[data-theme="dark"] .asking-zone-regulation {
+  background: rgba(255, 69, 58, 0.11);
+  border-color: rgba(255, 69, 58, 0.24);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .asking-zone-budget {
+    background: rgba(48, 209, 88, 0.11);
+    border-color: rgba(48, 209, 88, 0.22);
+  }
+  :root:not([data-theme="light"]) .asking-zone-regulation {
+    background: rgba(255, 69, 58, 0.11);
+    border-color: rgba(255, 69, 58, 0.24);
+  }
+}
+
+.asking-seg-high {
+  background: #0055d4;
+  color: #ffffff;
+}
+.asking-seg-mid {
+  background: #64b5ff;
+  color: #092754;
+}
+.asking-seg-low {
+  background: #c7c7cc;
+  color: #1c1c1e;
+}
+.asking-seg-unknown {
+  background: #aeaeb2;
+  color: #1c1c1e;
+}
+
+:root[data-theme="dark"] .asking-seg-high {
+  background: #0a84ff;
+  color: #ffffff;
+}
+:root[data-theme="dark"] .asking-seg-mid {
+  background: #409cff;
+  color: #041733;
+}
+:root[data-theme="dark"] .asking-seg-low {
+  background: #636366;
+  color: #f2f2f7;
+}
+:root[data-theme="dark"] .asking-seg-unknown {
+  background: #48484a;
+  color: #f2f2f7;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .asking-seg-high {
+    background: #0a84ff;
+    color: #ffffff;
+  }
+  :root:not([data-theme="light"]) .asking-seg-mid {
+    background: #409cff;
+    color: #041733;
+  }
+  :root:not([data-theme="light"]) .asking-seg-low {
+    background: #636366;
+    color: #f2f2f7;
+  }
+  :root:not([data-theme="light"]) .asking-seg-unknown {
+    background: #48484a;
+    color: #f2f2f7;
+  }
+}
+
+.asking-capsule-bar {
+  transition:
+    height 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease-out,
+    opacity 160ms ease-out;
+}
+
+.asking-capsule-bar.is-selected {
+  transform: scale(1.06) translateY(-2px);
+  box-shadow:
+    0 0 0 2px var(--apple-bg-secondary),
+    0 0 0 4px var(--apple-blue),
+    0 8px 20px rgba(0, 122, 255, 0.34);
+}
+
+:root[data-theme="dark"] .asking-capsule-bar.is-selected {
+  box-shadow:
+    0 0 0 2px var(--apple-bg-secondary),
+    0 0 0 4px var(--apple-blue),
+    0 8px 22px rgba(10, 132, 255, 0.48);
+}
+
+@keyframes asking-tooltip-enter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.asking-tooltip-pop {
+  animation: asking-tooltip-enter 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }

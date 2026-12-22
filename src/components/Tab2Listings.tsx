@@ -32,6 +32,11 @@ import type {
   SyncStatusItem,
 } from '../types/domain';
 import {
+  buildAskingDistribution,
+  computeMaxAffordableBudgetManwon,
+  detectFloorTierStrict,
+} from '../utils/askingDistribution';
+import {
   computeAllListingsSummaryPrices,
   isGodeok74Listing,
   isGodeokIparkListing,
@@ -59,6 +64,7 @@ import {
   type ListingSortKey,
   sortListings,
 } from '../utils/listingSort';
+import { AskingDistributionChart } from './AskingDistributionChart';
 import { AppleSelectMenu } from './shared/AppleSelectMenu';
 import { NumericManwonInput } from './shared/NumericManwonInput';
 import { SheetDialog } from './shared/SheetDialog';
@@ -137,15 +143,8 @@ function getPriceDelta(item: ListingItem): { diff: number; label: string; tone: 
 }
 
 function detectFloorTier(floorInfo: string): FloorTierFilter {
-  if (/고층/.test(floorInfo)) return 'HIGH';
-  if (/중층/.test(floorInfo)) return 'MID';
-  if (/저층/.test(floorInfo)) return 'LOW';
-  const m = floorInfo.match(/(\d+)\s*층/);
-  if (!m) return 'ALL';
-  const f = Number(m[1]);
-  if (f <= 5) return 'LOW';
-  if (f <= 15) return 'MID';
-  return 'HIGH';
+  const tier = detectFloorTierStrict(floorInfo);
+  return tier === 'UNKNOWN' ? 'ALL' : tier;
 }
 
 // #35 개선된 스파크라인: 2개 이상부터 렌더, 최초→최신 변동률, 포인트 탭 시 가격 표시
@@ -583,58 +582,47 @@ export function Tab2Listings({
     return map;
   }, [filteredListings, visibleCount, summaryPrices.godeokSellManwon, assetProfile, loanConfig, ruleConfig]);
 
-  // #38 확장 호가 분포 히스토그램 (중앙값·평균·최다 구간·구간 선택 지원)
-  const histogram = useMemo(() => {
-    const valid = filteredListings.map((l) => l.priceManwon).filter((p) => p > 0);
-    if (valid.length === 0) return null;
-    const sorted = [...valid].sort((a, b) => a - b);
-    const min = sorted[0];
-    const max = sorted[sorted.length - 1];
-    const mid = Math.floor(sorted.length / 2);
-    const median =
-      sorted.length % 2 === 1 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
-    const avg = Math.round(sorted.reduce((acc, p) => acc + p, 0) / sorted.length);
-    if (valid.length < 3 || max <= min) {
-      return {
-        min,
-        max,
-        median,
-        avg,
-        totalCount: valid.length,
-        maxCount: valid.length,
-        peakBinIdx: 0,
-        bins: [] as Array<{
-          idx: number;
-          fromManwon: number;
-          toManwon: number;
-          count: number;
-          sharePct: number;
-          isPeak: boolean;
-          isMedianBin: boolean;
-        }>,
-      };
-    }
-    const binCount = 8;
-    const step = (max - min) / binCount;
-    const counts = Array.from({ length: binCount }, () => 0);
-    for (const p of valid) {
-      const idx = Math.min(binCount - 1, Math.floor((p - min) / step));
-      counts[idx] += 1;
-    }
-    const maxCount = Math.max(1, ...counts);
-    const peakBinIdx = counts.indexOf(maxCount);
-    const medianBinIdx = Math.min(binCount - 1, Math.floor((median - min) / step));
-    const bins = counts.map((count, idx) => ({
-      idx,
-      fromManwon: Math.round(min + step * idx),
-      toManwon: idx === binCount - 1 ? max : Math.round(min + step * (idx + 1)),
-      count,
-      sharePct: Math.round((count / valid.length) * 100),
-      isPeak: idx === peakBinIdx && count > 0,
-      isMedianBin: idx === medianBinIdx,
-    }));
-    return { min, max, median, avg, totalCount: valid.length, maxCount, peakBinIdx, bins };
-  }, [filteredListings]);
+  // 현재 세그먼트 기준 국토부 실거래가 조회 범위
+  const segmentListingsForRealDeal = useMemo(() => {
+    return listings.filter((item) => {
+      const isXi = isGodeokXiListing(item);
+      if (segment === 'GODEOK_XI_REF') {
+        if (!isXi) return false;
+        if (xiAreaSub === '59') return isInAreaBand(item.areaM2, 'A59');
+        if (xiAreaSub === '74') return isInAreaBand(item.areaM2, 'A74');
+        if (xiAreaSub === '84') return isInAreaBand(item.areaM2, 'A84');
+        return true;
+      }
+      if (isXi) return false;
+      if (segment === 'GODEOK_74') return isGodeok74Listing(item);
+      if (segment === 'FOREON_59') return isForeonComplex(item.complex) && isInAreaBand(item.areaM2, 'A59');
+      if (segment === 'FOREON_84') return isForeonComplex(item.complex) && isInAreaBand(item.areaM2, 'A84');
+      return true;
+    });
+  }, [listings, segment, xiAreaSub]);
+
+  // 포레온 59/84 선택 시 내 가용 예산(최대 매수 가능가) 역산
+  const maxBudgetManwon = useMemo(() => {
+    if (segment !== 'FOREON_59' && segment !== 'FOREON_84') return null;
+    return computeMaxAffordableBudgetManwon({
+      godeokSellPriceManwon: summaryPrices.godeokSellManwon,
+      targetExclusiveAreaM2: segment === 'FOREON_59' ? 59 : 84,
+      assetProfile,
+      loanConfig,
+      ruleConfig,
+    });
+  }, [segment, summaryPrices.godeokSellManwon, assetProfile, loanConfig, ruleConfig]);
+
+  // #38 E안 + I안 호가 분포 모델 (2단 기준선 트랙 + 3존 배경 밴딩 + 층수 스택 캡슐)
+  const distributionModel = useMemo(
+    () =>
+      buildAskingDistribution({
+        filteredListings,
+        segmentListingsForRealDeal,
+        maxBudgetManwon,
+      }),
+    [filteredListings, segmentListingsForRealDeal, maxBudgetManwon]
+  );
 
   useEffect(() => {
     setVisibleCount(20);
@@ -648,17 +636,23 @@ export function Tab2Listings({
   }, [searchQuery]);
 
   const activeBin =
-    histogram && selectedBinIdx !== null ? (histogram.bins[selectedBinIdx] ?? null) : null;
+    distributionModel && selectedBinIdx !== null
+      ? (distributionModel.bins[selectedBinIdx] ?? null)
+      : null;
+
+  const handleSelectBin = (nextIdx: number | null) => {
+    setSelectedBinIdx(nextIdx);
+    if (nextIdx !== null) {
+      setListingsExpanded(true);
+      setVisibleCount(20);
+    }
+  };
 
   const displayedListings = useMemo(() => {
-    if (!activeBin || !histogram) return filteredListings;
-    const isLast = activeBin.idx === histogram.bins.length - 1;
-    return filteredListings.filter((item) => {
-      if (item.priceManwon <= 0) return false;
-      if (isLast) return item.priceManwon >= activeBin.fromManwon && item.priceManwon <= activeBin.toManwon;
-      return item.priceManwon >= activeBin.fromManwon && item.priceManwon < activeBin.toManwon;
-    });
-  }, [filteredListings, activeBin, histogram]);
+    if (!activeBin) return filteredListings;
+    const idSet = new Set(activeBin.listingIds);
+    return filteredListings.filter((item) => idSet.has(item.id));
+  }, [filteredListings, activeBin]);
 
   const visibleListings = useMemo(() => displayedListings.slice(0, visibleCount), [displayedListings, visibleCount]);
 
@@ -1112,271 +1106,13 @@ export function Tab2Listings({
           </div>
         )}
 
-        {/* #38 확장 호가 분포 히스토그램 (시각화 중심 메인 카드) */}
-        {histogram && (
-          <div className="card flex flex-col gap-4 px-4 py-4 sm:px-5 sm:py-5" aria-label="매물 호가 분포">
-            {/* 상단 헤더: 타이틀 + 총 건수 + 최다 밀집 구간 */}
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2
-                    className="m-0 font-bold"
-                    style={{
-                      fontSize: 'var(--text-title)',
-                      letterSpacing: 'var(--tracking-title)',
-                      color: 'var(--apple-label-primary)',
-                    }}
-                  >
-                    호가 분포
-                  </h2>
-                  <span
-                    className="apple-pill-neutral numeric rounded-full px-2 py-0.5 font-semibold"
-                    style={{ fontSize: 'var(--text-caption)' }}
-                  >
-                    {histogram.totalCount.toLocaleString()}건
-                  </span>
-                </div>
-                {histogram.bins.length > 0 && histogram.bins[histogram.peakBinIdx] && (
-                  <p
-                    className="m-0 mt-1"
-                    style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}
-                  >
-                    최다 밀집{' '}
-                    <span className="numeric font-semibold" style={{ color: 'var(--apple-blue-text)' }}>
-                      {formatCompactEok(histogram.bins[histogram.peakBinIdx].fromManwon)} ~{' '}
-                      {formatCompactEok(histogram.bins[histogram.peakBinIdx].toManwon)}
-                    </span>{' '}
-                    ({histogram.bins[histogram.peakBinIdx].count}건 ·{' '}
-                    {histogram.bins[histogram.peakBinIdx].sharePct}%)
-                  </p>
-                )}
-              </div>
-              {activeBin && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('light');
-                    setSelectedBinIdx(null);
-                  }}
-                  className="apple-pressable shrink-0 rounded-full border-0 px-2.5 font-semibold"
-                  style={{
-                    minHeight: 'var(--touch-min)',
-                    fontSize: 'var(--text-caption)',
-                    background: 'var(--apple-bg-tertiary)',
-                    color: 'var(--apple-label-secondary)',
-                  }}
-                >
-                  구간 해제
-                </button>
-              )}
-            </div>
-
-            {/* 핵심 요약 KPI 3열 (최저 / 중앙값 강조 / 최고) */}
-            <div
-              className="grid grid-cols-3 gap-2 rounded-[0.75rem] p-3"
-              style={{ background: 'var(--apple-bg-grouped)' }}
-            >
-              <div className="flex flex-col gap-0.5">
-                <span style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
-                  최저가
-                </span>
-                <span
-                  className="numeric font-bold"
-                  style={{
-                    fontSize: 'var(--text-body)',
-                    color: 'var(--apple-label-primary)',
-                    textAlign: 'left',
-                  }}
-                >
-                  {formatCompactEok(histogram.min)}
-                </span>
-              </div>
-              <div
-                className="flex flex-col gap-0.5 px-2"
-                style={{
-                  borderLeft: '1px solid var(--apple-separator)',
-                  borderRight: '1px solid var(--apple-separator)',
-                }}
-              >
-                <span style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-blue-text)', fontWeight: 600 }}>
-                  중앙값
-                </span>
-                <span
-                  className="numeric font-bold"
-                  style={{
-                    fontSize: 'var(--text-body)',
-                    color: 'var(--apple-blue-text)',
-                    textAlign: 'left',
-                  }}
-                >
-                  {formatCompactEok(histogram.median)}
-                </span>
-              </div>
-              <div className="flex flex-col items-end gap-0.5">
-                <span style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
-                  최고가
-                </span>
-                <span
-                  className="numeric font-bold"
-                  style={{
-                    fontSize: 'var(--text-body)',
-                    color: 'var(--apple-label-primary)',
-                  }}
-                >
-                  {formatCompactEok(histogram.max)}
-                </span>
-              </div>
-            </div>
-
-            {/* 확대된 막대 분포 차트 (고정 높이 h-52 / sm:h-60, CLS 방지) */}
-            {histogram.bins.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                <div className="relative h-52 w-full pt-5 sm:h-60">
-                  {/* 배경 기준 가이드라인 (100% / 50% / 0%) */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 top-5 flex flex-col justify-between"
-                  >
-                    <div style={{ borderTop: '1px dashed var(--apple-separator)' }} />
-                    <div style={{ borderTop: '1px dashed var(--apple-separator)' }} />
-                    <div style={{ borderTop: '1px solid var(--apple-separator)' }} />
-                  </div>
-
-                  {/* 막대 영역 */}
-                  <div className="relative z-10 flex h-full items-end gap-1.5 sm:gap-2">
-                    {histogram.bins.map((bin) => {
-                      const ratioPct =
-                        bin.count > 0
-                          ? Math.max(10, Math.round((bin.count / histogram.maxCount) * 100))
-                          : 4;
-                      const isSelected = selectedBinIdx === bin.idx;
-                      const isEmphasized = isSelected || (selectedBinIdx === null && bin.isPeak);
-                      return (
-                        <button
-                          key={bin.idx}
-                          type="button"
-                          disabled={bin.count === 0}
-                          aria-pressed={isSelected}
-                          aria-label={`${formatCompactEok(bin.fromManwon)}에서 ${formatCompactEok(bin.toManwon)} 구간 ${bin.count}건 (${bin.sharePct}%)`}
-                          onClick={() => {
-                            triggerHaptic('light');
-                            setSelectedBinIdx((prev) => (prev === bin.idx ? null : bin.idx));
-                          }}
-                          className="apple-pressable flex h-full flex-1 flex-col items-center justify-end gap-1 border-0 bg-transparent p-0"
-                          style={{ minHeight: 'var(--touch-min)' }}
-                        >
-                          <span
-                            className="numeric font-semibold"
-                            style={{
-                              fontSize: 'var(--text-caption)',
-                              color:
-                                bin.count === 0
-                                  ? 'transparent'
-                                  : isEmphasized
-                                    ? 'var(--apple-blue-text)'
-                                    : 'var(--apple-label-secondary)',
-                              lineHeight: 1.1,
-                            }}
-                          >
-                            {bin.count > 0 ? bin.count : '0'}
-                          </span>
-                          <span
-                            className="block w-full rounded-t-[0.5rem]"
-                            style={{
-                              height: `${ratioPct}%`,
-                              background:
-                                bin.count === 0
-                                  ? 'var(--apple-bg-tertiary)'
-                                  : isEmphasized
-                                    ? 'var(--apple-blue-button)'
-                                    : 'var(--apple-blue-tint)',
-                              borderTop:
-                                bin.count > 0 && !isEmphasized
-                                  ? '2.5px solid var(--apple-blue)'
-                                  : 'none',
-                              opacity: selectedBinIdx !== null && !isSelected ? 0.45 : 1,
-                              transition:
-                                'height 220ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms ease-out, opacity 160ms ease-out',
-                            }}
-                          />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* X축 가격 눈금 */}
-                <div
-                  className="flex items-center justify-between pt-0.5"
-                  style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}
-                >
-                  <span className="numeric">{formatCompactEok(histogram.min)}</span>
-                  <span className="numeric" style={{ color: 'var(--apple-label-secondary)' }}>
-                    평균 {formatCompactEok(histogram.avg)}
-                  </span>
-                  <span className="numeric">{formatCompactEok(histogram.max)}</span>
-                </div>
-
-                {/* 구간 탭 시 상세 정보 & 목록 드릴다운 안내 */}
-                {activeBin ? (
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-[0.625rem] px-3 py-2.5"
-                    style={{ background: 'var(--apple-blue-tint)' }}
-                  >
-                    <div className="min-w-0">
-                      <span
-                        className="numeric block font-bold"
-                        style={{
-                          fontSize: 'var(--text-subhead)',
-                          color: 'var(--apple-blue-text)',
-                          textAlign: 'left',
-                        }}
-                      >
-                        {formatCompactEok(activeBin.fromManwon)} ~ {formatCompactEok(activeBin.toManwon)}
-                      </span>
-                      <span
-                        className="numeric block"
-                        style={{
-                          fontSize: 'var(--text-caption)',
-                          color: 'var(--apple-label-secondary)',
-                          textAlign: 'left',
-                        }}
-                      >
-                        {activeBin.count.toLocaleString()}건 · 전체의 {activeBin.sharePct}%
-                      </span>
-                    </div>
-                    {!listingsExpanded && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic('light');
-                          setListingsExpanded(true);
-                        }}
-                        className="apple-btn-primary apple-pressable shrink-0 px-3"
-                        style={{ fontSize: 'var(--text-caption)' }}
-                      >
-                        이 구간 {activeBin.count}건 보기
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <p
-                    className="m-0 text-center"
-                    style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}
-                  >
-                    막대를 탭하면 해당 호가 구간의 매물 수와 비율을 확인할 수 있어요
-                  </p>
-                )}
-              </div>
-            ) : (
-              <p
-                className="m-0 py-3 text-center"
-                style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}
-              >
-                매물이 3건 이상 모이면 구간별 분포 차트가 표시됩니다.
-              </p>
-            )}
-          </div>
+        {/* #38 E안 + I안 호가 분포 시각화 (2단 기준선 + 3존 배경 밴딩 + 층수 캡슐 + 선택 글로우·툴팁) */}
+        {distributionModel && (
+          <AskingDistributionChart
+            model={distributionModel}
+            selectedBinIdx={selectedBinIdx}
+            onSelectBin={handleSelectBin}
+          />
         )}
 
         {/* 매물 목록 펼치기/접기 컨트롤 바 (기본 접힘) */}
