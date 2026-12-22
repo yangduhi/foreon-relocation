@@ -145,6 +145,10 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
 
   const syncBootstrapIntoState = useCallback((data: BootstrapResponse, resetDraft = true) => {
     lastSyncedAtMsRef.current = Date.now();
+    if (data.sessionToken) {
+      idTokenRef.current = data.sessionToken;
+      saveRememberedSession(data.sessionToken);
+    }
     setBootstrap(data);
     if (resetDraft) {
       setDraftProfile(data.appState.assetProfile);
@@ -298,7 +302,9 @@ export function useDashboardController(workerApi: ApiPort = defaultWorkerApiClie
       try {
         const data = await workerApi.fetchBootstrap(idToken);
         if (authRequestSeqRef.current !== seq) return;
-        saveRememberedSession(idToken);
+        const effectiveToken = data.sessionToken ?? idToken;
+        idTokenRef.current = effectiveToken;
+        saveRememberedSession(effectiveToken);
         setAutoLoginEnabled(true);
         syncBootstrapIntoState(data, true);
         transitionToSession('AUTHENTICATED');

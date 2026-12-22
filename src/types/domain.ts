@@ -288,6 +288,7 @@ export interface CurrentUserInfo {
 
 export interface BootstrapResponse {
   currentUser: CurrentUserInfo;
+  sessionToken?: string;
   appState: AppStateRecord;
   ruleConfig: RuleConfig;
   ruleHistory: RuleConfig[];
