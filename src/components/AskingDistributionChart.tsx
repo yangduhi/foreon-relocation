@@ -14,23 +14,23 @@ interface AskingDistributionChartProps {
   onSelectBin: (idx: number | null) => void;
 }
 
-interface RulerMarker {
+interface AxisMarker {
   id: 'DEAL' | 'BUDGET' | 'REGULATION';
   label: string;
   priceManwon: number;
   subLabel?: string;
   pct: number;
-  clampedDir: 'left' | 'right' | null;
-  dotColor: string;
+  inRange: boolean;
+  color: string;
   pillClass: string;
 }
 
-function clampAxisPct(price: number, min: number, max: number): { pct: number; clampedDir: 'left' | 'right' | null } {
+function getAxisPosition(price: number, min: number, max: number): { pct: number; inRange: boolean } {
   const span = Math.max(1, max - min);
   const raw = ((price - min) / span) * 100;
-  if (raw < 0) return { pct: 1.5, clampedDir: 'left' };
-  if (raw > 100) return { pct: 98.5, clampedDir: 'right' };
-  return { pct: raw, clampedDir: null };
+  if (raw < 0) return { pct: 2, inRange: false };
+  if (raw > 100) return { pct: 98, inRange: false };
+  return { pct: raw, inRange: true };
 }
 
 function buildFloorBreakdownText(bin: DistributionBin): string {
@@ -42,6 +42,12 @@ function buildFloorBreakdownText(bin: DistributionBin): string {
   return parts.length > 0 ? parts.join(' · ') : `${bin.count}건`;
 }
 
+function formatShortTick(manwon: number): string {
+  const eok = manwon / 10000;
+  const fixed = Number.isInteger(eok) ? eok.toFixed(0) : eok.toFixed(1).replace(/\.0$/, '');
+  return fixed;
+}
+
 export function AskingDistributionChart({
   model,
   selectedBinIdx,
@@ -50,47 +56,53 @@ export function AskingDistributionChart({
   const activeBin = selectedBinIdx !== null ? (model.bins[selectedBinIdx] ?? null) : null;
   const peakBin = model.bins[model.peakBinIdx] ?? null;
 
-  // 2단 기준선 트랙 마커 (최근 실거래 / 내 예산 / 대출 규제)
-  const markers: RulerMarker[] = [];
+  // 기준선 마커 계산 (내 예산과 대출 규제가 25억으로 동일하면 수직선 중복 방지)
+  const markers: AxisMarker[] = [];
   if (model.bins.length > 0) {
     if (model.recentDealManwon !== null && model.recentDealManwon > 0) {
-      const pos = clampAxisPct(model.recentDealManwon, model.axisMin, model.axisMax);
+      const pos = getAxisPosition(model.recentDealManwon, model.axisMin, model.axisMax);
       markers.push({
         id: 'DEAL',
         label: '실거래',
         priceManwon: model.recentDealManwon,
         subLabel: model.recentDealDateLabel ? `(${model.recentDealDateLabel})` : undefined,
         pct: pos.pct,
-        clampedDir: pos.clampedDir,
-        dotColor: 'var(--apple-orange-graphic)',
+        inRange: pos.inRange,
+        color: 'var(--apple-orange-graphic)',
         pillClass: 'apple-pill-orange',
       });
     }
-    if (model.maxBudgetManwon !== null && model.maxBudgetManwon > 0) {
-      const pos = clampAxisPct(model.maxBudgetManwon, model.axisMin, model.axisMax);
+    const budgetSameAsReg =
+      model.showLoanRegulation &&
+      model.maxBudgetManwon !== null &&
+      Math.abs(model.maxBudgetManwon - LOAN_REGULATION_THRESHOLD_MANWON) < 500;
+    if (model.maxBudgetManwon !== null && model.maxBudgetManwon > 0 && !budgetSameAsReg) {
+      const pos = getAxisPosition(model.maxBudgetManwon, model.axisMin, model.axisMax);
       markers.push({
         id: 'BUDGET',
         label: '내 예산',
         priceManwon: model.maxBudgetManwon,
         pct: pos.pct,
-        clampedDir: pos.clampedDir,
-        dotColor: 'var(--apple-green-graphic)',
+        inRange: pos.inRange,
+        color: 'var(--apple-green-graphic)',
         pillClass: 'apple-pill-green',
       });
     }
     if (model.showLoanRegulation) {
-      const pos = clampAxisPct(LOAN_REGULATION_THRESHOLD_MANWON, model.axisMin, model.axisMax);
+      const pos = getAxisPosition(LOAN_REGULATION_THRESHOLD_MANWON, model.axisMin, model.axisMax);
       markers.push({
         id: 'REGULATION',
         label: '대출 규제',
         priceManwon: LOAN_REGULATION_THRESHOLD_MANWON,
         pct: pos.pct,
-        clampedDir: pos.clampedDir,
-        dotColor: 'var(--apple-red-graphic)',
+        inRange: pos.inRange,
+        color: 'var(--apple-red-graphic)',
         pillClass: 'apple-pill-red',
       });
     }
   }
+
+  const regMarker = markers.find((m) => m.id === 'REGULATION' && m.inRange) ?? null;
 
   // 선택 툴팁 X 위치 (좌우 잘림 방지 클램핑)
   const selectedCenterPct =
@@ -99,8 +111,8 @@ export function AskingDistributionChart({
       : 50;
 
   return (
-    <div className="card flex flex-col gap-3.5 px-4 py-4 sm:px-5 sm:py-5" aria-label="매물 호가 분포">
-      {/* 1. 상단 헤더: 타이틀 + 총 건수 + 최다 밀집 */}
+    <div className="card flex flex-col gap-3 px-4 py-4 sm:px-5 sm:py-5" aria-label="매물 호가 분포">
+      {/* 1. Apple Health 클래식 헤더: 타이틀 + 건수 + 1줄 요약 (중첩 회색 박스 제거) */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -116,23 +128,33 @@ export function AskingDistributionChart({
             </h2>
             <span
               className="apple-pill-neutral numeric rounded-full px-2 py-0.5 font-semibold"
-              style={{ fontSize: 'var(--text-caption)' }}
+              style={{ fontSize: '0.6875rem' }}
             >
               {model.totalCount.toLocaleString()}건
             </span>
           </div>
-          {peakBin && (
-            <p
-              className="m-0 mt-1"
-              style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}
-            >
-              최다 밀집{' '}
-              <span className="numeric font-semibold" style={{ color: 'var(--apple-blue-text)' }}>
-                {formatCompactEok(peakBin.fromManwon)} ~ {formatCompactEok(peakBin.toManwon)}
-              </span>{' '}
-              ({peakBin.count}건 · {peakBin.sharePct}%)
-            </p>
-          )}
+
+          {/* 1줄 핵심 수치 (최저 · 중앙 · 최고) */}
+          <div
+            className="numeric mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5"
+            style={{
+              fontSize: 'var(--text-subhead)',
+              color: 'var(--apple-label-secondary)',
+              textAlign: 'left',
+            }}
+          >
+            <span>
+              최저 <strong style={{ color: 'var(--apple-label-primary)' }}>{formatCompactEok(model.min)}</strong>
+            </span>
+            <span style={{ color: 'var(--apple-border-control)' }}>·</span>
+            <span>
+              중앙 <strong style={{ color: 'var(--apple-blue-text)' }}>{formatCompactEok(model.median)}</strong>
+            </span>
+            <span style={{ color: 'var(--apple-border-control)' }}>·</span>
+            <span>
+              최고 <strong style={{ color: 'var(--apple-label-primary)' }}>{formatCompactEok(model.max)}</strong>
+            </span>
+          </div>
         </div>
 
         {activeBin && (
@@ -150,155 +172,61 @@ export function AskingDistributionChart({
               color: 'var(--apple-blue-text)',
             }}
           >
-            <X size={13} strokeWidth={2} aria-hidden="true" />
-            <span>구간 해제</span>
+            <X size={13} strokeWidth={2.2} aria-hidden="true" />
+            <span>해제</span>
           </button>
         )}
       </div>
 
-      {/* 2. 핵심 요약 KPI 3열 (최저 / 중앙값 / 최고) */}
-      <div
-        className="grid grid-cols-3 gap-2 rounded-[0.75rem] px-3 py-2.5"
-        style={{ background: 'var(--apple-bg-grouped)' }}
-      >
-        <div className="flex flex-col gap-0.5">
-          <span style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
-            최저가
-          </span>
-          <span
-            className="numeric font-bold"
-            style={{
-              fontSize: 'var(--text-body)',
-              color: 'var(--apple-label-primary)',
-              textAlign: 'left',
-            }}
-          >
-            {formatCompactEok(model.min)}
-          </span>
-        </div>
-        <div
-          className="flex flex-col gap-0.5 px-2"
-          style={{
-            borderLeft: '1px solid var(--apple-separator)',
-            borderRight: '1px solid var(--apple-separator)',
-          }}
-        >
-          <span style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-blue-text)', fontWeight: 600 }}>
-            중앙값
-          </span>
-          <span
-            className="numeric font-bold"
-            style={{
-              fontSize: 'var(--text-body)',
-              color: 'var(--apple-blue-text)',
-              textAlign: 'left',
-            }}
-          >
-            {formatCompactEok(model.median)}
-          </span>
-        </div>
-        <div className="flex flex-col items-end gap-0.5">
-          <span style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}>
-            최고가
-          </span>
-          <span
-            className="numeric font-bold"
-            style={{
-              fontSize: 'var(--text-body)',
-              color: 'var(--apple-label-primary)',
-            }}
-          >
-            {formatCompactEok(model.max)}
-          </span>
-        </div>
-      </div>
-
       {model.bins.length > 0 ? (
-        <div className="flex flex-col gap-2.5">
-          {/* 3. 상단 2단 기준선 불릿 트랙 (실거래 · 내 예산 · 대출 규제) */}
-          {markers.length > 0 && (
-            <div className="flex flex-col gap-1.5" aria-label="기준선 요약">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {markers.map((m) => (
+        <div className="flex flex-col gap-2">
+          {/* 2. 컴팩트 구간 + 실거래 통합 1줄 칩 (분리된 슬라이더 트랙·중복 점 제거) */}
+          <div className="flex flex-wrap items-center gap-1.5" aria-label="구간 및 기준선 요약">
+            {model.zones.map((z) => {
+              const pillClass =
+                z.id === 'BUDGET'
+                  ? 'apple-pill-green'
+                  : z.id === 'REGULATION'
+                    ? 'apple-pill-red'
+                    : 'apple-pill-neutral';
+              return (
+                <span
+                  key={z.id}
+                  className={`${pillClass} numeric inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold`}
+                  style={{ fontSize: '0.6875rem', textAlign: 'left' }}
+                >
+                  <span>{z.label}</span>
+                  <span>{z.count.toLocaleString()}건</span>
+                </span>
+              );
+            })}
+            {markers
+              .filter((m) => m.id === 'DEAL')
+              .map((m) => (
+                <span
+                  key={m.id}
+                  className={`${m.pillClass} numeric inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold`}
+                  style={{ fontSize: '0.6875rem', textAlign: 'left' }}
+                >
                   <span
-                    key={m.id}
-                    className={`${m.pillClass} numeric inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-semibold`}
-                    style={{ fontSize: '0.6875rem', textAlign: 'left' }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="inline-block h-2 w-2 rounded-full"
-                      style={{ background: m.dotColor }}
-                    />
-                    <span>
-                      {m.label} {formatCompactEok(m.priceManwon)}
-                      {m.subLabel ? ` ${m.subLabel}` : ''}
-                    </span>
+                    aria-hidden="true"
+                    className="inline-block h-1.5 w-1.5 rounded-full"
+                    style={{ background: m.color }}
+                  />
+                  <span>
+                    {m.label} {formatCompactEok(m.priceManwon)}
+                    {m.subLabel ? ` ${m.subLabel}` : ''}
                   </span>
-                ))}
-              </div>
+                </span>
+              ))}
+          </div>
 
-              {/* 가로 눈금자 트랙 */}
-              <div
-                aria-hidden="true"
-                className="relative h-4 w-full rounded-full"
-                style={{ background: 'var(--apple-bg-grouped)' }}
-              >
-                <div
-                  className="absolute inset-x-2 top-1/2 h-[2px] -translate-y-1/2 rounded-full"
-                  style={{ background: 'var(--apple-separator)' }}
-                />
-                {markers.map((m) => (
-                  <div
-                    key={m.id}
-                    className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2"
-                    style={{ left: `${m.pct}%` }}
-                    title={`${m.label} ${formatCompactEok(m.priceManwon)}`}
-                  >
-                    <span
-                      className="block h-3 w-3 rounded-full"
-                      style={{
-                        background: m.dotColor,
-                        boxShadow: '0 0 0 2px var(--apple-bg-secondary)',
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 4. E안 · 3존 헤더 건수 통합 스트립 */}
-          {model.zones.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5" aria-label="구간별 매물 수">
+          {/* 3. Apple Health 플롯 영역: 얇은 수평 그리드 + 평저 슬림 막대 + 기준선 + I안 선택 글로우 */}
+          <div className="relative h-56 w-full sm:h-60">
+            {/* 배경 존 틴트 + 수평 점선 그리드 + 수직 기준선 */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-6 bottom-0 overflow-hidden rounded-[0.875rem]">
               {model.zones.map((z) => {
-                const pillClass =
-                  z.id === 'BUDGET'
-                    ? 'apple-pill-green'
-                    : z.id === 'REGULATION'
-                      ? 'apple-pill-red'
-                      : 'apple-pill-neutral';
-                return (
-                  <span
-                    key={z.id}
-                    className={`${pillClass} numeric inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold`}
-                    style={{ fontSize: 'var(--text-caption)', textAlign: 'left' }}
-                  >
-                    <span>{z.label}</span>
-                    <span>·</span>
-                    <span>{z.count.toLocaleString()}건</span>
-                  </span>
-                );
-              })}
-            </div>
-          )}
-
-          {/* 5. 3존 배경 밴딩 + 슬림 캡슐 스택 막대 (대표 캡슐 1개에만 고/중/저 각인 + I안 글로우/툴팁) */}
-          <div className="relative h-60 w-full sm:h-64">
-            {/* 3존 배경 패널 레이어 */}
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[0.875rem]">
-              {model.zones.map((z) => {
-                if (z.widthPct <= 0) return null;
+                if (z.widthPct < 6) return null;
                 const zoneClass =
                   z.id === 'BUDGET'
                     ? 'asking-zone-budget'
@@ -308,46 +236,81 @@ export function AskingDistributionChart({
                 return (
                   <div
                     key={z.id}
-                    className={`${zoneClass} absolute bottom-0 top-0 rounded-[0.75rem]`}
+                    className={`${zoneClass} absolute top-0 bottom-0`}
                     style={{
-                      left: `calc(${z.fromPct}% + 1.5px)`,
-                      width: `calc(${z.widthPct}% - 3px)`,
+                      left: `${z.fromPct}%`,
+                      width: `${z.widthPct}%`,
                     }}
                   />
                 );
               })}
 
+              {/* 얇은 수평 그리드라인 3줄 */}
+              <div
+                className="absolute inset-x-0 top-[20%] border-t border-dashed"
+                style={{ borderColor: 'var(--apple-separator)', opacity: 0.65 }}
+              />
+              <div
+                className="absolute inset-x-0 top-[55%] border-t border-dashed"
+                style={{ borderColor: 'var(--apple-separator)', opacity: 0.65 }}
+              />
+              <div
+                className="absolute inset-x-0 bottom-0 border-t"
+                style={{ borderColor: 'var(--apple-separator)' }}
+              />
+
               {/* 수직 기준 점선 (실거래 · 내 예산 · 대출 규제) */}
               {markers.map((m) =>
-                m.clampedDir === null ? (
+                m.inRange ? (
                   <div
                     key={m.id}
-                    className="absolute bottom-2 top-2 w-0"
+                    className="absolute top-0 bottom-0 w-0"
                     style={{
                       left: `${m.pct}%`,
-                      borderLeft: `1.5px dashed ${m.dotColor}`,
-                      opacity: 0.45,
+                      borderLeft: `1.5px dashed ${m.color}`,
+                      opacity: m.id === 'REGULATION' ? 0.62 : 0.48,
                     }}
                   />
                 ) : null
               )}
             </div>
 
-            {/* I안 · 선택 막대 상단 플로팅 상세 툴팁 */}
+            {/* 대출 규제 25.0억 상단 인라인 플래그 (막대와 겹치지 않도록 상단 여백에 배치) */}
+            {regMarker && !activeBin && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0.5 z-20 -translate-x-1/2"
+                style={{
+                  left: `${Math.min(84, Math.max(16, regMarker.pct))}%`,
+                }}
+              >
+                <span
+                  className="apple-pill-red numeric inline-flex items-center rounded-full px-2 py-0.5 font-semibold"
+                  style={{ fontSize: '0.625rem', lineHeight: 1.15 }}
+                >
+                  대출 규제 25.0억
+                </span>
+              </div>
+            )}
+
+            {/* 선택 막대 상단 플로팅 상세 팝오버 */}
             {activeBin && (
               <div
                 role="status"
-                className="asking-tooltip-pop pointer-events-none absolute top-2 z-30 w-max max-w-[92%] rounded-xl px-3 py-1.5"
+                className="asking-tooltip-pop pointer-events-none absolute top-0 z-30 w-max max-w-[94%] rounded-2xl px-3 py-1.5"
                 style={{
                   left: `${selectedCenterPct}%`,
                   transform: 'translateX(-50%)',
                   background: 'var(--apple-toast-bg)',
                   color: '#ffffff',
                   border: '1px solid var(--apple-toast-border)',
-                  boxShadow: '0 8px 22px rgba(0, 0, 0, 0.22)',
+                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.22)',
                 }}
               >
-                <div className="numeric flex items-center gap-1.5 font-bold" style={{ fontSize: 'var(--text-caption)', textAlign: 'left' }}>
+                <div
+                  className="numeric flex items-center gap-1.5 font-bold"
+                  style={{ fontSize: 'var(--text-caption)', textAlign: 'left' }}
+                >
                   <span>
                     {formatCompactEok(activeBin.fromManwon)}~{formatCompactEok(activeBin.toManwon)}
                   </span>
@@ -355,23 +318,24 @@ export function AskingDistributionChart({
                 </div>
                 <div
                   className="numeric mt-0.5"
-                  style={{ fontSize: '0.6875rem', color: 'rgba(255, 255, 255, 0.82)', textAlign: 'left' }}
+                  style={{ fontSize: '0.6875rem', color: 'rgba(255, 255, 255, 0.84)', textAlign: 'left' }}
                 >
                   {buildFloorBreakdownText(activeBin)} ({activeBin.sharePct}%)
                 </div>
               </div>
             )}
 
-            {/* 캡슐 막대 영역 */}
-            <div className="relative z-10 flex h-full items-end gap-1 px-2 pb-2.5 pt-14 sm:gap-2 sm:px-3">
+            {/* 평저 슬림 막대 레이어 (소수 매물도 동그라미가 되지 않도록 고정 슬림 폭 + 평저 라운드탑) */}
+            <div className="relative z-10 flex h-full items-end gap-1.5 px-1.5 pt-12 pb-0 sm:gap-2.5 sm:px-2.5">
               {model.bins.map((bin) => {
                 const isSelected = selectedBinIdx === bin.idx;
                 const isDimmed = selectedBinIdx !== null && !isSelected;
                 const isLabelBar = bin.idx === model.labelBinIdx && bin.count > 0;
-                const ratioPct =
-                  bin.count > 0 ? Math.max(16, Math.round((bin.count / model.maxCount) * 100)) : 5;
 
-                // 층수 비율 (고 -> 중 -> 저 -> 기타)
+                // 비례 높이: 소수 매물(1~2건)은 짧은 슬림 막대(6~10px)로 표현하여 원형 왜곡 원천 차단
+                const rawPct = bin.count > 0 ? Math.round((bin.count / model.maxCount) * 100) : 0;
+                const ratioPct = bin.count > 0 ? Math.max(5, rawPct) : 0;
+
                 const total = Math.max(1, bin.count);
                 const highPct = (bin.highCount / total) * 100;
                 const midPct = (bin.midCount / total) * 100;
@@ -403,23 +367,23 @@ export function AskingDistributionChart({
                             : isSelected
                               ? 'var(--apple-blue-text)'
                               : 'var(--apple-label-secondary)',
-                        opacity: isDimmed ? 0.45 : 1,
+                        opacity: isDimmed ? 0.38 : 1,
                         lineHeight: 1.1,
                       }}
                     >
                       {bin.count > 0 ? bin.count : '0'}
                     </span>
 
-                    {/* 슬림 캡슐 스택 막대 */}
+                    {/* 평저 슬림 스택 막대 */}
                     {bin.count > 0 ? (
                       <span
-                        className={`asking-capsule-bar flex w-[76%] max-w-[28px] flex-col overflow-hidden rounded-full ${
+                        className={`asking-capsule-bar flex w-[60%] min-w-[11px] max-w-[20px] flex-col overflow-hidden rounded-t-[6px] rounded-b-[2px] ${
                           isSelected ? 'is-selected' : ''
                         }`}
                         style={{
                           height: `${ratioPct}%`,
-                          minHeight: isLabelBar ? '48px' : '14px',
-                          opacity: isDimmed ? 0.42 : 1,
+                          minHeight: isLabelBar ? '52px' : '6px',
+                          opacity: isDimmed ? 0.35 : 1,
                         }}
                       >
                         {bin.highCount > 0 && (
@@ -427,7 +391,7 @@ export function AskingDistributionChart({
                             className="asking-seg-high flex w-full items-center justify-center font-bold"
                             style={{
                               flexGrow: highPct,
-                              minHeight: isLabelBar ? '15px' : '3px',
+                              minHeight: isLabelBar ? '16px' : '2px',
                               fontSize: '0.625rem',
                               lineHeight: 1,
                             }}
@@ -440,7 +404,7 @@ export function AskingDistributionChart({
                             className="asking-seg-mid flex w-full items-center justify-center font-bold"
                             style={{
                               flexGrow: midPct,
-                              minHeight: isLabelBar ? '15px' : '3px',
+                              minHeight: isLabelBar ? '16px' : '2px',
                               fontSize: '0.625rem',
                               lineHeight: 1,
                             }}
@@ -453,7 +417,7 @@ export function AskingDistributionChart({
                             className="asking-seg-low flex w-full items-center justify-center font-bold"
                             style={{
                               flexGrow: lowPct,
-                              minHeight: isLabelBar ? '15px' : '3px',
+                              minHeight: isLabelBar ? '16px' : '2px',
                               fontSize: '0.625rem',
                               lineHeight: 1,
                             }}
@@ -466,18 +430,18 @@ export function AskingDistributionChart({
                             className="asking-seg-unknown flex w-full items-center justify-center font-bold"
                             style={{
                               flexGrow: unknownPct,
-                              minHeight: '3px',
+                              minHeight: '2px',
                             }}
                           />
                         )}
                       </span>
                     ) : (
                       <span
-                        className="block w-[76%] max-w-[28px] rounded-full"
+                        className="block w-[60%] min-w-[11px] max-w-[20px] rounded-t-[2px]"
                         style={{
-                          height: '5px',
-                          background: 'var(--apple-bg-tertiary)',
-                          opacity: 0.65,
+                          height: '2px',
+                          background: 'var(--apple-separator)',
+                          opacity: 0.7,
                         }}
                       />
                     )}
@@ -487,22 +451,36 @@ export function AskingDistributionChart({
             </div>
           </div>
 
-          {/* 6. X축 가격 눈금 */}
-          <div
-            className="flex items-center justify-between px-1"
-            style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}
-          >
-            <span className="numeric">{formatCompactEok(model.min)}</span>
-            <span className="numeric" style={{ color: 'var(--apple-label-secondary)' }}>
-              평균 {formatCompactEok(model.avg)}
-            </span>
-            <span className="numeric">{formatCompactEok(model.max)}</span>
+          {/* 4. 막대별 X축 가격 눈금 */}
+          <div className="flex items-center gap-1.5 px-1.5 sm:gap-2.5 sm:px-2.5">
+            {model.bins.map((bin, idx) => {
+              const isEdge = idx === 0 || idx === model.bins.length - 1;
+              const isSelected = selectedBinIdx === bin.idx;
+              const showLabel = isEdge || idx % 2 === 0 || isSelected;
+              return (
+                <span
+                  key={bin.idx}
+                  className="numeric flex-1 text-center"
+                  style={{
+                    fontSize: '0.625rem',
+                    color: isSelected
+                      ? 'var(--apple-blue-text)'
+                      : 'var(--apple-label-tertiary)',
+                    fontWeight: isSelected ? 700 : 500,
+                    opacity: showLabel ? 1 : 0,
+                  }}
+                >
+                  {formatShortTick(bin.fromManwon)}
+                  {idx === model.bins.length - 1 ? '억' : ''}
+                </span>
+              );
+            })}
           </div>
 
-          {/* 7. 선택 막대 필터 안내 또는 탭 가이드 */}
+          {/* 5. 선택 막대 필터 바 또는 컴팩트 최다 밀집·평균 안내 */}
           {activeBin ? (
             <div
-              className="flex items-center justify-between gap-2 rounded-[0.625rem] px-3 py-2"
+              className="mt-0.5 flex items-center justify-between gap-2 rounded-[0.875rem] px-3 py-1.5"
               style={{ background: 'var(--apple-blue-tint)' }}
             >
               <span
@@ -533,12 +511,17 @@ export function AskingDistributionChart({
               </button>
             </div>
           ) : (
-            <p
-              className="m-0 text-center"
-              style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-tertiary)' }}
+            <div
+              className="mt-0.5 flex items-center justify-between gap-2 px-0.5"
+              style={{ fontSize: '0.6875rem', color: 'var(--apple-label-tertiary)' }}
             >
-              막대를 누르면 층수별 상세와 함께 아래 매물 목록이 바로 필터됩니다
-            </p>
+              <span className="truncate">
+                {peakBin
+                  ? `최다 ${formatCompactEok(peakBin.fromManwon)}~${formatCompactEok(peakBin.toManwon)} (${peakBin.count}건)`
+                  : '막대를 누르면 해당 구간 매물이 필터됩니다'}
+              </span>
+              <span className="numeric shrink-0">평균 {formatCompactEok(model.avg)}</span>
+            </div>
           )}
         </div>
       ) : (

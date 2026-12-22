@@ -1903,18 +1903,24 @@ export function Tab3Simulator({
         </div>
       </div>
 
-      {/* #42 Dirty Sticky Save / Discard Bar + 변경 항목 Diff 미리보기 */}
+      {/* #42 Dirty Floating Save / Discard Bar (iOS 26 Liquid Glass Pill above dock) */}
       {isDirty && !isOfflineReadOnly && (
         <div
-          className="fixed left-0 right-0 z-20 px-4 py-2.5"
+          className="pointer-events-none fixed left-0 right-0 z-30 px-4"
           style={{
-            bottom: 'calc(3.8125rem + env(safe-area-inset-bottom))',
-            background: 'var(--apple-bg-elevated)',
-            borderTop: '1px solid var(--apple-separator)',
-            boxShadow: '0 -4px 16px rgba(0, 0, 0, 0.08)',
+            bottom: 'calc(5.25rem + env(safe-area-inset-bottom))',
           }}
         >
-          <div className="mx-auto flex w-full max-w-[680px] lg:max-w-[1040px] flex-col gap-2">
+          <div
+            className="pointer-events-auto mx-auto flex w-full max-w-[640px] flex-col gap-2 rounded-[1.25rem] px-3.5 py-2.5 lg:max-w-[760px]"
+            style={{
+              background: 'var(--apple-glass-bg)',
+              backdropFilter: 'blur(28px) saturate(195%)',
+              WebkitBackdropFilter: 'blur(28px) saturate(195%)',
+              border: '1px solid var(--apple-glass-border)',
+              boxShadow: 'var(--apple-glass-shadow), 0 0 0 0.5px var(--apple-glass-ring)',
+            }}
+          >
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"

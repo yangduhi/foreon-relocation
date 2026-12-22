@@ -309,8 +309,8 @@ export default function App() {
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
             onTouchCancel={handleTouchEnd}
-            className="mx-auto w-full max-w-[680px] px-4 pt-4 lg:max-w-[1040px]"
-            style={{ paddingBottom: 'calc(6.25rem + env(safe-area-inset-bottom))' }}
+            className="mx-auto w-full max-w-[680px] px-4 pt-2 lg:max-w-[1040px]"
+            style={{ paddingBottom: 'calc(6.75rem + env(safe-area-inset-bottom))' }}
           >
             {!c.bootstrap || !c.draftProfile || !c.draftLoanConfig ? (
               <DashboardSkeleton tab={c.activeTab} />

@@ -32,7 +32,8 @@ const TABS: Array<{
 export function BottomTabBar({ activeTab, badges, onSelectTab }: BottomTabBarProps) {
   return (
     <nav className="apple-floating-tab-wrap" aria-label="주요 화면 이동">
-      <div className="apple-floating-tab-dock grid grid-cols-5 gap-0.5">
+      <div className="apple-floating-tab-scrim" aria-hidden="true" />
+      <div className="apple-floating-tab-dock grid grid-cols-5 gap-1">
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -57,10 +58,10 @@ export function BottomTabBar({ activeTab, badges, onSelectTab }: BottomTabBarPro
                 onSelectTab(tab.id);
               }}
               aria-current={isActive ? 'page' : undefined}
-              className={`apple-pressable apple-floating-tab-item px-1 py-1 ${isActive ? 'is-active' : ''}`}
+              className={`apple-pressable apple-floating-tab-item px-1 py-1.5 ${isActive ? 'is-active' : ''}`}
             >
               <span className="relative inline-flex items-center justify-center">
-                <Icon size={20} strokeWidth={isActive ? 2.15 : 1.6} aria-hidden={true} />
+                <Icon size={20} strokeWidth={isActive ? 2.25 : 1.7} aria-hidden={true} />
                 {showDot && (
                   <span
                     className="absolute -top-0.5 -right-1.5 h-2 w-2 rounded-full"

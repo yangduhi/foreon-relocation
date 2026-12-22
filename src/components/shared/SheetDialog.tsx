@@ -191,7 +191,12 @@ export function SheetDialog({
                 className="apple-pressable flex h-11 w-11 items-center justify-center rounded-full border-0 bg-transparent"
                 style={{ color: 'var(--apple-label-secondary)' }}
               >
-                <X size={20} strokeWidth={1.5} aria-hidden="true" />
+                <span
+                  className="flex h-8 w-8 items-center justify-center rounded-full"
+                  style={{ background: 'var(--apple-fill-tertiary)' }}
+                >
+                  <X size={17} strokeWidth={2} aria-hidden="true" />
+                </span>
               </button>
             </div>
           </div>

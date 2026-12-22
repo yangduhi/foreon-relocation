@@ -225,9 +225,10 @@ export function buildAskingDistribution(params: {
   const recentDealManwon = latestDeal?.priceManwon ?? null;
   const recentDealDateLabel = latestDeal?.dateLabel ?? null;
 
-  // 25억 대출 규제선은 분포가 23억 이상에 걸치거나 내 예산이 23억 이상일 때 표시
+  // 25억 대출 규제선은 분포 최고가가 24억 이상이거나 내 예산이 25억 이상일 때만 표시
+  // (자이 등 23억 이하 단지에서는 불필요한 규제선 노출 방지)
   const showLoanRegulation =
-    max >= 230000 || (maxBudgetManwon !== null && maxBudgetManwon >= 230000);
+    max >= 240000 || (maxBudgetManwon !== null && maxBudgetManwon >= LOAN_REGULATION_THRESHOLD_MANWON);
 
   if (sourceItems.length < 3 || max <= min) {
     return {

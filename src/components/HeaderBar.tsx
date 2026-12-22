@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Bell, Moon, RefreshCw, Settings, Sun, WifiOff } from 'lucide-react';
 import { IS_DEV_SANDBOX_ALLOWED } from '../config/env';
 import type { ThemeMode } from '../hooks/useThemeMode';
@@ -45,128 +46,151 @@ export function HeaderBar({
 }: HeaderBarProps) {
   const isDark = theme === 'dark';
   const relativeUpdated = formatRelativeKst(updatedAtKst);
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setIsScrolled(window.scrollY > 20);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const metaLine = isOfflineReadOnly ? (
+    <span
+      className="inline-flex items-center gap-1 font-medium"
+      style={{ color: 'var(--apple-orange-text)' }}
+    >
+      <WifiOff size={11} strokeWidth={1.9} aria-hidden="true" />
+      오프라인 읽기 전용
+    </span>
+  ) : IS_DEV_SANDBOX_ALLOWED && isDevSandbox ? (
+    <span style={{ color: 'var(--apple-blue-text)' }}>
+      고덕·포레온 · 샌드박스 · v{revision} · {relativeUpdated}
+    </span>
+  ) : (
+    `고덕·포레온 · ${formatSpouseName(userLabel)} · v${revision} · ${relativeUpdated}`
+  );
 
   return (
-    <header className="apple-header-bar sticky top-0 z-30 w-full">
-      <div className="mx-auto flex w-full max-w-[680px] lg:max-w-[1040px] items-center justify-between gap-2 px-4 py-2">
-        <div className="flex min-w-0 flex-col">
-          <div className="flex items-baseline gap-2">
+    <header
+      className={`apple-header-bar sticky top-0 z-30 w-full ${isScrolled ? 'is-scrolled' : ''}`}
+    >
+      <div className="mx-auto flex w-full max-w-[680px] flex-col px-4 lg:max-w-[1040px]">
+        {/* Top Row: Large Title (or compact title when scrolled) + iOS 26 Circular Glass Action Pills */}
+        <div
+          className="flex items-center justify-between gap-2 transition-all duration-200"
+          style={{
+            paddingTop: isScrolled ? '0.5rem' : '0.875rem',
+            paddingBottom: isScrolled ? '0.5rem' : '0.375rem',
+          }}
+        >
+          <div className="flex min-w-0 flex-col">
             <h1
-              className="m-0 truncate font-bold"
+              className="m-0 truncate font-extrabold transition-all duration-200"
               style={{
-                fontSize: '1.25rem',
-                letterSpacing: '-0.03em',
-                lineHeight: 1.15,
+                fontSize: isScrolled ? '1.125rem' : '2rem',
+                letterSpacing: isScrolled ? '-0.025em' : '-0.038em',
+                lineHeight: 1.12,
                 color: 'var(--apple-label-primary)',
               }}
             >
               {TAB_TITLES[activeTab]}
             </h1>
-            <span
-              className="shrink-0 font-medium"
-              style={{
-                fontSize: 'var(--text-caption)',
-                color: 'var(--apple-label-tertiary)',
-                letterSpacing: '-0.01em',
-              }}
-            >
-              고덕·포레온
-            </span>
-          </div>
-          <span
-            className="truncate"
-            style={{
-              fontSize: '0.6875rem',
-              color: 'var(--apple-label-tertiary)',
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            {isOfflineReadOnly ? (
+            {!isScrolled && (
               <span
-                className="inline-flex items-center gap-1 font-medium"
-                style={{ color: 'var(--apple-orange-text)' }}
-              >
-                <WifiOff size={11} strokeWidth={1.75} aria-hidden="true" />
-                오프라인 읽기 전용
-              </span>
-            ) : IS_DEV_SANDBOX_ALLOWED && isDevSandbox ? (
-              <span style={{ color: 'var(--apple-blue-text)' }}>
-                샌드박스 · v{revision} · {relativeUpdated}
-              </span>
-            ) : (
-              `${formatSpouseName(userLabel)} · v${revision} · ${relativeUpdated}`
-            )}
-          </span>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-0.5">
-          {!isOfflineReadOnly && (
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={isRefreshing}
-              aria-label="최신 데이터 새로고침"
-              title="최신 데이터 새로고침"
-              className="apple-pressable apple-glass-icon-btn"
-            >
-              <RefreshCw
-                size={18}
-                strokeWidth={1.65}
-                className={isRefreshing ? 'animate-spin' : ''}
-                aria-hidden="true"
-              />
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onOpenPolicyRadar}
-            aria-label={
-              unreadPolicyCount > 0
-                ? `정책 레이더 (미확인 ${unreadPolicyCount}건)`
-                : '정책 레이더 열기'
-            }
-            title="정책·세법 레이더"
-            className="apple-pressable apple-glass-icon-btn relative"
-          >
-            <Bell size={19} strokeWidth={1.65} aria-hidden="true" />
-            {unreadPolicyCount > 0 && (
-              <span
-                className="numeric absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-bold text-white"
+                className="mt-1 truncate"
                 style={{
-                  background: 'var(--apple-red-graphic)',
-                  fontSize: '0.625rem',
-                  lineHeight: 1,
+                  fontSize: '0.75rem',
+                  color: 'var(--apple-label-tertiary)',
+                  fontVariantNumeric: 'tabular-nums',
+                  letterSpacing: '-0.01em',
                 }}
               >
-                {unreadPolicyCount > 9 ? '9+' : unreadPolicyCount}
+                {metaLine}
               </span>
             )}
-          </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
-            title={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
-            className="apple-pressable apple-glass-icon-btn"
-          >
-            {isDark ? (
-              <Sun size={19} strokeWidth={1.65} aria-hidden="true" />
-            ) : (
-              <Moon size={19} strokeWidth={1.65} aria-hidden="true" />
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!isOfflineReadOnly && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={isRefreshing}
+                aria-label="최신 데이터 새로고침"
+                title="최신 데이터 새로고침"
+                className="apple-pressable apple-glass-icon-btn"
+              >
+                <span className="apple-glass-icon-circle">
+                  <RefreshCw
+                    size={16}
+                    strokeWidth={1.85}
+                    className={isRefreshing ? 'animate-spin' : ''}
+                    aria-hidden="true"
+                  />
+                </span>
+              </button>
             )}
-          </button>
 
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="설정"
-            title="설정"
-            className="apple-pressable apple-glass-icon-btn"
-          >
-            <Settings size={19} strokeWidth={1.65} aria-hidden="true" />
-          </button>
+            <button
+              type="button"
+              onClick={onOpenPolicyRadar}
+              aria-label={
+                unreadPolicyCount > 0
+                  ? `정책 레이더 (미확인 ${unreadPolicyCount}건)`
+                  : '정책 레이더 열기'
+              }
+              title="정책·세법 레이더"
+              className="apple-pressable apple-glass-icon-btn relative"
+            >
+              <span className="apple-glass-icon-circle">
+                <Bell size={17} strokeWidth={1.85} aria-hidden="true" />
+              </span>
+              {unreadPolicyCount > 0 && (
+                <span
+                  className="numeric absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-bold text-white"
+                  style={{
+                    background: 'var(--apple-red-graphic)',
+                    fontSize: '0.625rem',
+                    lineHeight: 1,
+                    boxShadow: '0 0 0 1.5px var(--apple-bg-grouped)',
+                  }}
+                >
+                  {unreadPolicyCount > 9 ? '9+' : unreadPolicyCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
+              title={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
+              className="apple-pressable apple-glass-icon-btn"
+            >
+              <span className="apple-glass-icon-circle">
+                {isDark ? (
+                  <Sun size={17} strokeWidth={1.85} aria-hidden="true" />
+                ) : (
+                  <Moon size={17} strokeWidth={1.85} aria-hidden="true" />
+                )}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="설정"
+              title="설정"
+              className="apple-pressable apple-glass-icon-btn"
+            >
+              <span className="apple-glass-icon-circle">
+                <Settings size={17} strokeWidth={1.85} aria-hidden="true" />
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     </header>
