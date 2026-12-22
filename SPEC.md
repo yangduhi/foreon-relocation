@@ -15,6 +15,7 @@
   5. `src/utils/*`: 기준가 폴백(`baselinePrices.ts`), 4대 기한 D-Day·충돌 검사(`timeline.ts`), 포맷·URL 정규화(`format.ts`), 인앱 브라우저 전환(`inAppBrowser.ts`)
   6. `src/services/*`: 포트 구현체 (`createWorkerApiClient`, `createInMemoryApiClient`, `createAuthSessionStore`, `createOfflineCacheStore`, `parseListingText`)
   7. `src/hooks/useDashboardController.ts` → `src/App.tsx` → `src/components/*`: 상태 오케스트레이션 및 Apple HIG 모바일 4탭 UI
+- **백엔드 D1 스키마 및 접근 경계 문서**: 별도 Worker 폴더 `E:\upgrade_apt\house-move-worker\docs\db\{SCHEMA,DATA-AND-ACCESS}.md` 참조 (`house-move-db`).
 
 ---
 
