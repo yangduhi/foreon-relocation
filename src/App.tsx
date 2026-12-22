@@ -374,7 +374,6 @@ export default function App() {
                     onSaveBenchmarkPrices={(benchmarkPrices) =>
                       c.handleSaveAppStateSlice({ benchmarkPrices }, '비교군 벤치마크 시세 저장')
                     }
-                    onGoToTrends={() => handleSelectTab('trends')}
                     onShowToast={c.showToast}
                   />
                 ) : c.activeTab === 'trends' ? (

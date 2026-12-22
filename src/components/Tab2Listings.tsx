@@ -1,10 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   ArrowRight,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   ClipboardPaste,
   ExternalLink,
@@ -66,7 +64,6 @@ import {
   type ListingSortKey,
   sortListings,
 } from '../utils/listingSort';
-import { computeListingSignals } from '../utils/listingSignals';
 import { AskingDistributionChart } from './AskingDistributionChart';
 import { AppleSelectMenu } from './shared/AppleSelectMenu';
 import { NumericManwonInput } from './shared/NumericManwonInput';
@@ -121,7 +118,6 @@ interface Tab2ListingsProps {
   ) => Promise<void>;
   onApplyToSimulator: (listing: ListingItem) => void;
   onSaveBenchmarkPrices: (nextItems: BenchmarkPriceItem[]) => Promise<boolean>;
-  onGoToTrends?: () => void;
   onShowToast?: (
     message: string,
     options?: {
@@ -269,22 +265,11 @@ export function Tab2Listings({
   onUpdateListing,
   onApplyToSimulator,
   onSaveBenchmarkPrices,
-  onGoToTrends,
   onShowToast,
 }: Tab2ListingsProps) {
   const initialSession = useMemo(() => readTab2Session(), []);
   const [segment, setSegment] = useState<ComplexSegment>(initialSession.segment ?? 'ALL');
   const [xiAreaSub, setXiAreaSub] = useState<XiAreaSub>(initialSession.xiAreaSub ?? 'ALL');
-  const quick7dSignals = useMemo(
-    () =>
-      computeListingSignals({
-        listings,
-        windowDays: 7,
-        segment,
-        xiAreaSub,
-      }),
-    [listings, segment, xiAreaSub]
-  );
   const [searchQuery, setSearchQuery] = useState(initialSession.searchQuery ?? '');
   const [liveInOnly, setLiveInOnly] = useState(initialSession.liveInOnly ?? true);
   const [priceDropOnly, setPriceDropOnly] = useState(initialSession.priceDropOnly ?? false);
@@ -961,68 +946,6 @@ export function Tab2Listings({
           )}
         </div>
       </section>
-
-      {/* 1.5. 1줄 동향 탭 바로가기 배너 */}
-      {onGoToTrends && (
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic('light');
-            onGoToTrends();
-          }}
-          className="card apple-pressable flex w-full items-center justify-between gap-2 px-4 py-2 text-left"
-          style={{ minHeight: 'var(--touch-min)', color: 'var(--apple-label-primary)' }}
-        >
-          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-            <Activity
-              size={15}
-              strokeWidth={1.8}
-              className="shrink-0"
-              style={{ color: 'var(--apple-blue-text)' }}
-              aria-hidden="true"
-            />
-            <span
-              className="truncate font-medium"
-              style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}
-            >
-              <span className="whitespace-nowrap font-semibold" style={{ color: 'var(--apple-label-primary)' }}>
-                최근 7일 동향
-              </span>
-              <span> · 호가 인하 </span>
-              <span
-                className="numeric whitespace-nowrap font-semibold"
-                style={{
-                  color:
-                    quick7dSignals.counts.priceDrop > 0
-                      ? 'var(--apple-green-text)'
-                      : 'var(--apple-label-primary)',
-                }}
-              >
-                {quick7dSignals.counts.priceDrop}건
-              </span>
-              <span> · 매매 추정 </span>
-              <span
-                className="numeric whitespace-nowrap font-semibold"
-                style={{
-                  color:
-                    quick7dSignals.counts.suspectedSold > 0
-                      ? 'var(--apple-orange-text)'
-                      : 'var(--apple-label-primary)',
-                }}
-              >
-                {quick7dSignals.counts.suspectedSold}건
-              </span>
-            </span>
-          </div>
-          <span
-            className="inline-flex shrink-0 items-center gap-0.5 font-semibold"
-            style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-blue-text)', whiteSpace: 'nowrap' }}
-          >
-            동향 보기
-            <ChevronRight size={15} strokeWidth={1.8} aria-hidden="true" />
-          </span>
-        </button>
-      )}
 
       {/* 2. 5개 단지 한눈에 보이는 iOS 세그먼트 컨트롤(가로 스크롤 없음) + iOS 필 검색 & 필터 */}
       <section className="flex w-full min-w-0 flex-col gap-2.5" aria-label="매물 필터 및 검색">
