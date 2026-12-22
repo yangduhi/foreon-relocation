@@ -73,7 +73,7 @@ interface Tab1BriefingProps {
   onGoToListings?: () => void;
   onGoToExecution?: () => void;
   onOpenPolicyRadar: () => void;
-  onJumpToTab?: (tab: 'briefing' | 'listings' | 'simulator' | 'execution') => void;
+  onJumpToTab?: (tab: 'briefing' | 'listings' | 'trends' | 'simulator' | 'execution') => void;
   onNotifyToast?: (msg: string, severity?: 'success' | 'info' | 'warning') => void;
 }
 

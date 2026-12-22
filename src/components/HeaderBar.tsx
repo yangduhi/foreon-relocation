@@ -2,8 +2,18 @@ import { Bell, Moon, RefreshCw, Settings, Sun, WifiOff } from 'lucide-react';
 import { IS_DEV_SANDBOX_ALLOWED } from '../config/env';
 import type { ThemeMode } from '../hooks/useThemeMode';
 import { formatRelativeKst, formatSpouseName } from '../utils/format';
+import type { AppTabId } from './BottomTabBar';
+
+const TAB_TITLES: Record<AppTabId, string> = {
+  briefing: '현황',
+  listings: '매물',
+  trends: '동향',
+  simulator: '자금·세금',
+  execution: '실행',
+};
 
 interface HeaderBarProps {
+  activeTab: AppTabId;
   userLabel: string;
   revision: number;
   updatedAtKst: string;
@@ -19,6 +29,7 @@ interface HeaderBarProps {
 }
 
 export function HeaderBar({
+  activeTab,
   userLabel,
   revision,
   updatedAtKst,
@@ -38,22 +49,34 @@ export function HeaderBar({
   return (
     <header className="apple-header-bar sticky top-0 z-30 w-full">
       <div className="mx-auto flex w-full max-w-[680px] lg:max-w-[1040px] items-center justify-between gap-2 px-4 py-2">
-        <div className="flex min-w-0 flex-col sm:flex-row sm:items-baseline sm:gap-2">
-          <h1
-            className="m-0 truncate font-bold"
-            style={{
-              fontSize: '1.125rem',
-              letterSpacing: '-0.025em',
-              lineHeight: 1.2,
-              color: 'var(--apple-label-primary)',
-            }}
-          >
-            고덕·포레온
-          </h1>
+        <div className="flex min-w-0 flex-col">
+          <div className="flex items-baseline gap-2">
+            <h1
+              className="m-0 truncate font-bold"
+              style={{
+                fontSize: '1.25rem',
+                letterSpacing: '-0.03em',
+                lineHeight: 1.15,
+                color: 'var(--apple-label-primary)',
+              }}
+            >
+              {TAB_TITLES[activeTab]}
+            </h1>
+            <span
+              className="shrink-0 font-medium"
+              style={{
+                fontSize: 'var(--text-caption)',
+                color: 'var(--apple-label-tertiary)',
+                letterSpacing: '-0.01em',
+              }}
+            >
+              고덕·포레온
+            </span>
+          </div>
           <span
             className="truncate"
             style={{
-              fontSize: 'var(--text-caption)',
+              fontSize: '0.6875rem',
               color: 'var(--apple-label-tertiary)',
               fontVariantNumeric: 'tabular-nums',
             }}
@@ -84,12 +107,11 @@ export function HeaderBar({
               disabled={isRefreshing}
               aria-label="최신 데이터 새로고침"
               title="최신 데이터 새로고침"
-              className="apple-pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0"
-              style={{ color: 'var(--apple-label-primary)' }}
+              className="apple-pressable apple-glass-icon-btn"
             >
               <RefreshCw
                 size={18}
-                strokeWidth={1.6}
+                strokeWidth={1.65}
                 className={isRefreshing ? 'animate-spin' : ''}
                 aria-hidden="true"
               />
@@ -105,10 +127,9 @@ export function HeaderBar({
                 : '정책 레이더 열기'
             }
             title="정책·세법 레이더"
-            className="apple-pressable relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0"
-            style={{ color: 'var(--apple-label-primary)' }}
+            className="apple-pressable apple-glass-icon-btn relative"
           >
-            <Bell size={19} strokeWidth={1.6} aria-hidden="true" />
+            <Bell size={19} strokeWidth={1.65} aria-hidden="true" />
             {unreadPolicyCount > 0 && (
               <span
                 className="numeric absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-bold text-white"
@@ -128,13 +149,12 @@ export function HeaderBar({
             onClick={onToggleTheme}
             aria-label={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
             title={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
-            className="apple-pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0"
-            style={{ color: 'var(--apple-label-primary)' }}
+            className="apple-pressable apple-glass-icon-btn"
           >
             {isDark ? (
-              <Sun size={19} strokeWidth={1.6} aria-hidden="true" />
+              <Sun size={19} strokeWidth={1.65} aria-hidden="true" />
             ) : (
-              <Moon size={19} strokeWidth={1.6} aria-hidden="true" />
+              <Moon size={19} strokeWidth={1.65} aria-hidden="true" />
             )}
           </button>
 
@@ -143,10 +163,9 @@ export function HeaderBar({
             onClick={onOpenSettings}
             aria-label="설정"
             title="설정"
-            className="apple-pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0"
-            style={{ color: 'var(--apple-label-primary)' }}
+            className="apple-pressable apple-glass-icon-btn"
           >
-            <Settings size={20} strokeWidth={1.6} aria-hidden="true" />
+            <Settings size={19} strokeWidth={1.65} aria-hidden="true" />
           </button>
         </div>
       </div>

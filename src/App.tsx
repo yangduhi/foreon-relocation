@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { BottomTabBar } from './components/BottomTabBar';
+import { type AppTabId, BottomTabBar } from './components/BottomTabBar';
 import { HeaderBar } from './components/HeaderBar';
 import { LoginGate } from './components/LoginGate';
 import { PolicyRadarSheet } from './components/PolicyRadarSheet';
@@ -13,14 +13,16 @@ import { Tab1Briefing } from './components/Tab1Briefing';
 import { Tab2Listings } from './components/Tab2Listings';
 import { Tab3Simulator } from './components/Tab3Simulator';
 import { Tab4Execution } from './components/Tab4Execution';
+import { TabTrends } from './components/TabTrends';
 import { IS_DEV_SANDBOX_ALLOWED } from './config/env';
 import { useDashboardController } from './hooks/useDashboardController';
 import { useThemeMode } from './hooks/useThemeMode';
 import type { AssetProfile } from './types/domain';
 import { nowKstIso } from './utils/format';
 import { triggerHaptic } from './utils/haptics';
+import { computeListingSignals } from './utils/listingSignals';
 
-type TabId = 'briefing' | 'listings' | 'simulator' | 'execution';
+type TabId = AppTabId;
 
 const PULL_REFRESH_THRESHOLD_PX = 72;
 
@@ -37,6 +39,15 @@ function DashboardSkeleton({ tab }: { tab: TabId }) {
         <div className="skeleton h-11 w-full rounded-[0.625rem]" />
         <div className="skeleton h-36 w-full rounded-[var(--radius-card)]" />
         <div className="skeleton h-36 w-full rounded-[var(--radius-card)]" />
+      </div>
+    );
+  }
+  if (tab === 'trends') {
+    return (
+      <div className="flex flex-col gap-4" aria-label="동향 불러오는 중" aria-busy="true">
+        <div className="skeleton h-11 w-full rounded-[1rem]" />
+        <div className="skeleton h-44 w-full rounded-[var(--radius-card)]" />
+        <div className="skeleton h-52 w-full rounded-[var(--radius-card)]" />
       </div>
     );
   }
@@ -76,6 +87,7 @@ export default function App() {
   const scrollPositionsRef = useRef<Record<TabId, number>>({
     briefing: 0,
     listings: 0,
+    trends: 0,
     simulator: 0,
     execution: 0,
   });
@@ -141,8 +153,11 @@ export default function App() {
         handleSelectTab('listings');
       } else if (e.key === '3') {
         e.preventDefault();
-        handleSelectTab('simulator');
+        handleSelectTab('trends');
       } else if (e.key === '4') {
+        e.preventDefault();
+        handleSelectTab('simulator');
+      } else if (e.key === '5') {
         e.preventDefault();
         handleSelectTab('execution');
       } else if (e.key === '/') {
@@ -181,8 +196,15 @@ export default function App() {
         const diffMs = new Date(`${item.dueDate}T00:00:00+09:00`).getTime() - Date.now();
         return diffMs <= 7 * 86_400_000;
       }).length;
+    const signals7d = computeListingSignals({
+      listings: c.bootstrap.listings,
+      windowDays: 7,
+      segment: 'ALL',
+    });
     return {
       briefingUnread,
+      trendsHasSignals:
+        signals7d.counts.priceDrop > 0 || signals7d.counts.suspectedSold > 0,
       simulatorDirty: c.isDirty,
       executionUrgentCount: urgentChecklistCount,
     };
@@ -236,6 +258,7 @@ export default function App() {
       ) : (
         <div className="min-h-[100dvh]" style={{ background: 'var(--apple-bg-grouped)' }}>
           <HeaderBar
+            activeTab={c.activeTab}
             userLabel={c.bootstrap?.currentUser.displayLabel ?? '사용자'}
             revision={c.bootstrap?.appState.revision ?? 1}
             updatedAtKst={c.bootstrap?.appState.updatedAt ?? nowKstIso()}
@@ -287,7 +310,7 @@ export default function App() {
             onTouchEnd={handleTouchEnd}
             onTouchCancel={handleTouchEnd}
             className="mx-auto w-full max-w-[680px] px-4 pt-4 lg:max-w-[1040px]"
-            style={{ paddingBottom: 'calc(5.25rem + env(safe-area-inset-bottom))' }}
+            style={{ paddingBottom: 'calc(6.25rem + env(safe-area-inset-bottom))' }}
           >
             {!c.bootstrap || !c.draftProfile || !c.draftLoanConfig ? (
               <DashboardSkeleton tab={c.activeTab} />
@@ -351,7 +374,19 @@ export default function App() {
                     onSaveBenchmarkPrices={(benchmarkPrices) =>
                       c.handleSaveAppStateSlice({ benchmarkPrices }, '비교군 벤치마크 시세 저장')
                     }
+                    onGoToTrends={() => handleSelectTab('trends')}
                     onShowToast={c.showToast}
+                  />
+                ) : c.activeTab === 'trends' ? (
+                  <TabTrends
+                    listings={c.bootstrap.listings}
+                    onApplyToSimulator={(listing) => {
+                      c.setAppliedListing(listing);
+                      handleSelectTab('simulator');
+                      c.showToast(`대입됨: ${listing.building} ${listing.areaM2}㎡`, {
+                        severity: 'success',
+                      });
+                    }}
                   />
                 ) : c.activeTab === 'simulator' ? (
                   <Tab3Simulator
@@ -537,8 +572,8 @@ export default function App() {
             onDismiss={c.dismissToast}
             bottomOffset={
               c.activeTab === 'simulator' && c.isDirty
-                ? 'calc(8.25rem + env(safe-area-inset-bottom))'
-                : 'calc(4.75rem + env(safe-area-inset-bottom))'
+                ? 'calc(8.75rem + env(safe-area-inset-bottom))'
+                : 'calc(5.25rem + env(safe-area-inset-bottom))'
             }
           />
         </div>

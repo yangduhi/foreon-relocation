@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowRight,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   ClipboardPaste,
   ExternalLink,
@@ -64,8 +66,8 @@ import {
   type ListingSortKey,
   sortListings,
 } from '../utils/listingSort';
+import { computeListingSignals } from '../utils/listingSignals';
 import { AskingDistributionChart } from './AskingDistributionChart';
-import { ListingSignalBar } from './ListingSignalBar';
 import { AppleSelectMenu } from './shared/AppleSelectMenu';
 import { NumericManwonInput } from './shared/NumericManwonInput';
 import { SheetDialog } from './shared/SheetDialog';
@@ -119,6 +121,7 @@ interface Tab2ListingsProps {
   ) => Promise<void>;
   onApplyToSimulator: (listing: ListingItem) => void;
   onSaveBenchmarkPrices: (nextItems: BenchmarkPriceItem[]) => Promise<boolean>;
+  onGoToTrends?: () => void;
   onShowToast?: (
     message: string,
     options?: {
@@ -266,11 +269,22 @@ export function Tab2Listings({
   onUpdateListing,
   onApplyToSimulator,
   onSaveBenchmarkPrices,
+  onGoToTrends,
   onShowToast,
 }: Tab2ListingsProps) {
   const initialSession = useMemo(() => readTab2Session(), []);
   const [segment, setSegment] = useState<ComplexSegment>(initialSession.segment ?? 'ALL');
   const [xiAreaSub, setXiAreaSub] = useState<XiAreaSub>(initialSession.xiAreaSub ?? 'ALL');
+  const quick7dSignals = useMemo(
+    () =>
+      computeListingSignals({
+        listings,
+        windowDays: 7,
+        segment,
+        xiAreaSub,
+      }),
+    [listings, segment, xiAreaSub]
+  );
   const [searchQuery, setSearchQuery] = useState(initialSession.searchQuery ?? '');
   const [liveInOnly, setLiveInOnly] = useState(initialSession.liveInOnly ?? true);
   const [priceDropOnly, setPriceDropOnly] = useState(initialSession.priceDropOnly ?? false);
@@ -948,112 +962,172 @@ export function Tab2Listings({
         </div>
       </section>
 
-      {/* 1.5. 접이식 호가 변동 · 매매 추정 시그널 바 (기본 1줄, 7/14/30일 전환) */}
-      <ListingSignalBar
-        listings={listings}
-        segment={segment}
-        xiAreaSub={xiAreaSub}
-        onApplyToSimulator={onApplyToSimulator}
-      />
+      {/* 1.5. 1줄 동향 탭 바로가기 배너 */}
+      {onGoToTrends && (
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic('light');
+            onGoToTrends();
+          }}
+          className="card apple-pressable flex w-full items-center justify-between gap-2 px-4 py-2 text-left"
+          style={{ minHeight: 'var(--touch-min)', color: 'var(--apple-label-primary)' }}
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+            <Activity
+              size={15}
+              strokeWidth={1.8}
+              className="shrink-0"
+              style={{ color: 'var(--apple-blue-text)' }}
+              aria-hidden="true"
+            />
+            <span
+              className="truncate font-medium"
+              style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}
+            >
+              <span className="whitespace-nowrap font-semibold" style={{ color: 'var(--apple-label-primary)' }}>
+                최근 7일 동향
+              </span>
+              <span> · 호가 인하 </span>
+              <span
+                className="numeric whitespace-nowrap font-semibold"
+                style={{
+                  color:
+                    quick7dSignals.counts.priceDrop > 0
+                      ? 'var(--apple-green-text)'
+                      : 'var(--apple-label-primary)',
+                }}
+              >
+                {quick7dSignals.counts.priceDrop}건
+              </span>
+              <span> · 매매 추정 </span>
+              <span
+                className="numeric whitespace-nowrap font-semibold"
+                style={{
+                  color:
+                    quick7dSignals.counts.suspectedSold > 0
+                      ? 'var(--apple-orange-text)'
+                      : 'var(--apple-label-primary)',
+                }}
+              >
+                {quick7dSignals.counts.suspectedSold}건
+              </span>
+            </span>
+          </div>
+          <span
+            className="inline-flex shrink-0 items-center gap-0.5 font-semibold"
+            style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-blue-text)', whiteSpace: 'nowrap' }}
+          >
+            동향 보기
+            <ChevronRight size={15} strokeWidth={1.8} aria-hidden="true" />
+          </span>
+        </button>
+      )}
 
-      {/* 2. #30 가로 스크롤 필 칩(44px 터치 타겟 + 카운트) + #32 즉시 검색 입력 */}
+      {/* 2. 5개 단지 한눈에 보이는 iOS 세그먼트 컨트롤(가로 스크롤 없음) + iOS 필 검색 & 필터 */}
       <section className="flex w-full min-w-0 flex-col gap-2.5" aria-label="매물 필터 및 검색">
-        <div className="flex w-full min-w-0 items-center gap-2">
-          <div className="apple-scroll-strip flex-1 py-0.5" role="tablist" aria-label="단지 및 평형 필터">
-            {(
-              [
-                { id: 'ALL', label: '전체', count: segmentCounts.ALL },
-                { id: 'GODEOK_74', label: '고덕 74', count: segmentCounts.GODEOK_74 },
-                { id: 'FOREON_59', label: '포레온 59', count: segmentCounts.FOREON_59 },
-                { id: 'FOREON_84', label: '포레온 84', count: segmentCounts.FOREON_84 },
-                { id: 'GODEOK_XI_REF', label: '자이 참고', count: segmentCounts.GODEOK_XI_REF },
-              ] as Array<{ id: ComplexSegment; label: string; count: number }>
-            ).map((tab) => {
-              const active = segment === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    triggerHaptic('light');
-                    setSegment(tab.id);
-                  }}
-                  className="apple-pressable flex shrink-0 items-center gap-1.5 rounded-full border-0 px-3.5 font-semibold"
+        <div
+          className="apple-ios-segmented grid-cols-5"
+          role="tablist"
+          aria-label="단지 및 평형 필터"
+        >
+          {(
+            [
+              { id: 'ALL', label: '전체', count: segmentCounts.ALL },
+              { id: 'GODEOK_74', label: '고덕74', count: segmentCounts.GODEOK_74 },
+              { id: 'FOREON_59', label: '포레온59', count: segmentCounts.FOREON_59 },
+              { id: 'FOREON_84', label: '포레온84', count: segmentCounts.FOREON_84 },
+              { id: 'GODEOK_XI_REF', label: '자이', count: segmentCounts.GODEOK_XI_REF },
+            ] as Array<{ id: ComplexSegment; label: string; count: number }>
+          ).map((tab) => {
+            const active = segment === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  triggerHaptic('light');
+                  setSegment(tab.id);
+                }}
+                className={`apple-pressable apple-ios-segmented-btn gap-0.5 px-0.5 py-1.5 ${active ? 'is-active' : ''}`}
+              >
+                <span
+                  className={active ? 'font-semibold' : 'font-medium'}
                   style={{
-                    minHeight: 'var(--touch-min)',
-                    fontSize: 'var(--text-caption)',
-                    background: active ? 'var(--apple-blue-button)' : 'var(--apple-bg-secondary)',
-                    color: active ? 'var(--apple-on-accent)' : 'var(--apple-label-primary)',
-                    boxShadow: active ? 'none' : 'var(--shadow-card)',
+                    fontSize: '0.75rem',
+                    lineHeight: 1.15,
+                    letterSpacing: '-0.02em',
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  <span>{tab.label}</span>
-                  <span
-                    className="numeric rounded-full px-1.5 py-0.5"
-                    style={{
-                      fontSize: '0.6875rem',
-                      background: active ? 'rgba(255,255,255,0.2)' : 'var(--apple-bg-tertiary)',
-                      color: active ? 'var(--apple-on-accent)' : 'var(--apple-label-secondary)',
-                    }}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
+                  {tab.label}
+                </span>
+                <span
+                  className="numeric"
+                  style={{
+                    fontSize: '0.6875rem',
+                    lineHeight: 1.1,
+                    fontWeight: active ? 600 : 500,
+                    color: active ? 'var(--apple-blue-text)' : 'var(--apple-label-tertiary)',
+                  }}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* #32 iOS 필 검색창 (/ 단축키 포커스 지원) + 조건 필터 버튼 */}
+        <div className="flex w-full min-w-0 items-center gap-2">
+          <div className="relative flex flex-1 items-center">
+            <Search
+              size={15}
+              strokeWidth={1.75}
+              className="pointer-events-none absolute left-3.5"
+              style={{ color: 'var(--apple-label-tertiary)' }}
+              aria-hidden="true"
+            />
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="동·층·타입·메모 검색 (단축키 /)"
+              aria-label="매물 검색"
+              className="apple-ios-search-pill w-full pr-9 pl-9"
+              style={{ fontSize: 'var(--text-subhead)' }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="검색어 지우기"
+                className="absolute right-1 flex h-11 w-11 items-center justify-center rounded-full border-0 bg-transparent"
+                style={{ color: 'var(--apple-label-tertiary)' }}
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            )}
           </div>
 
           <button
             type="button"
             onClick={() => setFilterSheetOpen(true)}
             aria-label={`조건 필터 (${activeFilterCount})`}
-            className="apple-pressable flex h-[2.75rem] shrink-0 items-center gap-1 rounded-full border-0 px-3 font-semibold"
+            className="apple-pressable flex h-[2.75rem] shrink-0 items-center gap-1 rounded-full border-0 px-3.5 font-semibold"
             style={{
-              background: activeFilterCount > 1 ? 'var(--apple-blue-tint)' : 'var(--apple-bg-secondary)',
+              background: activeFilterCount > 1 ? 'var(--apple-blue-tint)' : 'var(--apple-fill-tertiary)',
               color: activeFilterCount > 1 ? 'var(--apple-blue-text)' : 'var(--apple-label-primary)',
-              boxShadow: 'var(--shadow-card)',
               fontSize: 'var(--text-caption)',
               whiteSpace: 'nowrap',
             }}
           >
-            <SlidersHorizontal size={14} strokeWidth={1.7} aria-hidden="true" />
+            <SlidersHorizontal size={14} strokeWidth={1.75} aria-hidden="true" />
             <span className="numeric">{activeFilterCount}</span>
           </button>
-        </div>
-
-        {/* #32 검색 입력창 (/ 단축키 포커스 지원) */}
-        <div className="relative flex items-center">
-          <Search
-            size={15}
-            strokeWidth={1.75}
-            className="pointer-events-none absolute left-3"
-            style={{ color: 'var(--apple-label-tertiary)' }}
-            aria-hidden="true"
-          />
-          <input
-            ref={searchInputRef}
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="동·층·타입·메모 검색 (단축키 /)"
-            aria-label="매물 검색"
-            className="apple-input w-full pr-9 pl-9"
-            style={{ fontSize: 'var(--text-subhead)' }}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="검색어 지우기"
-              className="absolute right-1 flex h-11 w-11 items-center justify-center rounded-full border-0 bg-transparent"
-              style={{ color: 'var(--apple-label-tertiary)' }}
-            >
-              <X size={15} aria-hidden="true" />
-            </button>
-          )}
         </div>
 
         {/* 자이 참고 전용 요약 */}
