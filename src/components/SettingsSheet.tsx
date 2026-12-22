@@ -824,8 +824,8 @@ export function SettingsSheet({
                 <div
                   role="tablist"
                   aria-label="작성자 필터"
-                  className="grid grid-cols-3 gap-1 rounded-[0.625rem] p-[3px]"
-                  style={{ background: 'var(--apple-bg-tertiary)' }}
+                  className="grid grid-cols-3 gap-0.5 rounded-full p-[3px]"
+                  style={{ background: 'var(--apple-fill-tertiary)' }}
                 >
                   {(['ALL', '양두희', '최수인'] as const).map((sp) => {
                     const active = spouseFilter === sp;
@@ -836,14 +836,17 @@ export function SettingsSheet({
                         role="tab"
                         aria-selected={active}
                         onClick={() => setSpouseFilter(sp)}
-                        className="apple-pressable rounded-[0.4375rem] border-0 font-semibold"
+                        className="apple-pressable rounded-full border-0 font-semibold"
                         style={{
-                          minHeight: '2rem',
+                          height: '2rem',
                           fontSize: 'var(--text-caption)',
                           background: active ? 'var(--apple-bg-secondary)' : 'transparent',
                           color: active
                             ? 'var(--apple-label-primary)'
                             : 'var(--apple-label-secondary)',
+                          boxShadow: active
+                            ? '0 2px 6px rgba(0, 0, 0, 0.08), 0 0.5px 1px rgba(0, 0, 0, 0.05)'
+                            : 'none',
                         }}
                       >
                         {sp === 'ALL' ? '전체' : sp}

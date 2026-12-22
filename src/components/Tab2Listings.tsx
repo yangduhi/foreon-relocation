@@ -1076,7 +1076,10 @@ export function Tab2Listings({
                 </div>
               ))}
             </div>
-            <div className="grid grid-cols-4 gap-1 rounded-[0.5625rem] p-[3px]" style={{ background: 'var(--apple-bg-tertiary)' }}>
+            <div
+              className="grid grid-cols-4 gap-0.5 rounded-full p-[3px]"
+              style={{ background: 'var(--apple-fill-tertiary)' }}
+            >
               {(
                 [
                   { id: 'ALL', label: `전체 ${xiStats.all}` },
@@ -1091,14 +1094,16 @@ export function Tab2Listings({
                     key={sub.id}
                     type="button"
                     onClick={() => setXiAreaSub(sub.id)}
-                    className="apple-pressable numeric rounded-[0.4rem] border-0 px-1 font-medium"
+                    className="apple-pressable numeric rounded-full border-0 px-1 font-semibold"
                     style={{
-                      minHeight: 'var(--touch-min)',
+                      height: '2.125rem',
                       fontSize: 'var(--text-caption)',
                       textAlign: 'center',
                       background: active ? 'var(--apple-bg-secondary)' : 'transparent',
                       color: active ? 'var(--apple-label-primary)' : 'var(--apple-label-secondary)',
-                      boxShadow: active ? 'var(--shadow-card)' : 'none',
+                      boxShadow: active
+                        ? '0 2px 6px rgba(0, 0, 0, 0.08), 0 0.5px 1px rgba(0, 0, 0, 0.05)'
+                        : 'none',
                     }}
                   >
                     {sub.label}
@@ -1753,8 +1758,7 @@ export function Tab2Listings({
                   type="checkbox"
                   checked={opt.checked}
                   onChange={opt.onToggle}
-                  className="h-5 w-5 shrink-0"
-                  style={{ accentColor: 'var(--apple-blue-button)' }}
+                  className="shrink-0"
                 />
               </label>
             ))}

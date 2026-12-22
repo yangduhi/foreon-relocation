@@ -818,7 +818,7 @@ export function Tab1Briefing({
                   <span
                     className="apple-segmented-thumb"
                     style={{
-                      width: 'calc(50% - 0.25rem)',
+                      width: 'calc(50% - 0.125rem)',
                       transform: detailUnit === '84' ? 'translateX(100%)' : 'translateX(0)',
                     }}
                     aria-hidden="true"
@@ -832,9 +832,9 @@ export function Tab1Briefing({
                         role="tab"
                         aria-selected={selected}
                         onClick={() => setDetailUnit(unit)}
-                        className="relative z-10 rounded-[0.5rem] border-0 bg-transparent font-semibold"
+                        className="relative z-10 rounded-full border-0 bg-transparent font-semibold"
                         style={{
-                          minHeight: 'var(--touch-min)',
+                          height: '2.125rem',
                           fontSize: 'var(--text-caption)',
                           color: selected ? 'var(--apple-label-primary)' : 'var(--apple-label-secondary)',
                         }}

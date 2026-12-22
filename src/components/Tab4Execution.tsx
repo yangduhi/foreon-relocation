@@ -429,17 +429,21 @@ export function Tab4Execution({
         {/* 1. 4대 기한 — Inset Grouped List + #55 타임라인 바 + #60 .ics 내보내기 */}
         <section className="flex flex-col gap-1.5" aria-label="핵심 기한">
           <div className="flex items-center justify-between px-1">
-            <h2 className="m-0 font-semibold" style={{ fontSize: 'var(--text-title)', letterSpacing: 'var(--tracking-title)' }}>
-              실행
+            <h2
+              className="m-0 font-semibold"
+              style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}
+            >
+              핵심 기한
             </h2>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={handleExportIcs}
-                className="apple-pressable inline-flex items-center gap-1 border-0 bg-transparent px-2 font-medium"
+                className="apple-pressable inline-flex items-center gap-1 rounded-full border-0 px-2.5 font-medium"
                 style={{
-                  minHeight: 'var(--touch-min)',
+                  height: '2rem',
                   fontSize: 'var(--text-caption)',
+                  background: 'var(--apple-fill-tertiary)',
                   color: 'var(--apple-label-secondary)',
                 }}
               >
@@ -449,10 +453,11 @@ export function Tab4Execution({
               <button
                 type="button"
                 onClick={() => setShowDateInputs((v) => !v)}
-                className="apple-pressable border-0 bg-transparent px-2 font-medium"
+                className="apple-pressable rounded-full border-0 px-2.5 font-medium"
                 style={{
-                  minHeight: 'var(--touch-min)',
+                  height: '2rem',
                   fontSize: 'var(--text-caption)',
+                  background: 'var(--apple-blue-tint)',
                   color: 'var(--apple-blue-text)',
                 }}
               >
@@ -654,8 +659,8 @@ export function Tab4Execution({
           <div
             role="tablist"
             aria-label="실행 단계"
-            className="grid grid-cols-3 gap-1 rounded-[0.6875rem] p-[3px]"
-            style={{ background: 'var(--apple-bg-tertiary)' }}
+            className="grid grid-cols-3 gap-0.5 rounded-full p-[3px]"
+            style={{ background: 'var(--apple-fill-tertiary)' }}
           >
             {PHASE_CHUNKS.map((chunk) => {
               const selected = activeChunk === chunk.id;
@@ -668,13 +673,15 @@ export function Tab4Execution({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveChunk(chunk.id)}
-                  className="apple-pressable rounded-[0.5rem] border-0 font-semibold"
+                  className="apple-pressable rounded-full border-0 font-semibold"
                   style={{
-                    minHeight: 'var(--touch-min)',
+                    height: '2.125rem',
                     fontSize: 'var(--text-caption)',
                     background: selected ? 'var(--apple-bg-secondary)' : 'transparent',
                     color: selected ? 'var(--apple-label-primary)' : 'var(--apple-label-secondary)',
-                    boxShadow: selected ? 'var(--shadow-card)' : 'none',
+                    boxShadow: selected
+                      ? '0 2px 6px rgba(0, 0, 0, 0.08), 0 0.5px 1px rgba(0, 0, 0, 0.05)'
+                      : 'none',
                   }}
                 >
                   {chunk.label} {doneInChunk}/{itemsInChunk.length}
@@ -929,7 +936,7 @@ export function Tab4Execution({
                           <span className="numeric" style={{ color: 'var(--apple-label-secondary)' }}>
                             평가 {tr.plannedEvalManwon.toLocaleString()}만 / 원가 {tr.costBasisManwon.toLocaleString()}만
                           </span>
-                          <label className="inline-flex items-center gap-1">
+                          <label className="inline-flex items-center gap-1.5">
                             <input
                               type="checkbox"
                               disabled={isOfflineReadOnly}
@@ -943,10 +950,11 @@ export function Tab4Execution({
                                 }));
                                 setStockDirty(true);
                               }}
+                              className="ios-check-circle shrink-0"
                             />
                             매도
                           </label>
-                          <label className="inline-flex items-center gap-1">
+                          <label className="inline-flex items-center gap-1.5">
                             <input
                               type="checkbox"
                               disabled={isOfflineReadOnly}
@@ -960,6 +968,7 @@ export function Tab4Execution({
                                 }));
                                 setStockDirty(true);
                               }}
+                              className="ios-check-circle shrink-0"
                             />
                             환전
                           </label>
@@ -1119,8 +1128,7 @@ export function Tab4Execution({
                             );
                             setDocsDirty(true);
                           }}
-                          className="h-5 w-5 shrink-0"
-                          style={{ accentColor: 'var(--apple-green-graphic)' }}
+                          className="ios-check-circle shrink-0"
                         />
                         <button
                           type="button"

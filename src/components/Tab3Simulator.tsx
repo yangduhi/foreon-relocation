@@ -1725,8 +1725,8 @@ export function Tab3Simulator({
                   <div
                     role="tablist"
                     aria-label="민감도 금리 변동"
-                    className="grid flex-1 grid-cols-3 gap-1 rounded-[0.625rem] p-[3px]"
-                    style={{ background: 'var(--apple-bg-tertiary)' }}
+                    className="grid flex-1 grid-cols-3 gap-0.5 rounded-full p-[3px]"
+                    style={{ background: 'var(--apple-fill-tertiary)' }}
                   >
                     {([-0.5, 0, 0.5] as const).map((delta) => {
                       const selected = matrixRateDelta === delta;
@@ -1737,12 +1737,15 @@ export function Tab3Simulator({
                           role="tab"
                           aria-selected={selected}
                           onClick={() => setMatrixRateDelta(delta)}
-                          className="apple-pressable rounded-[0.4375rem] border-0 font-semibold"
+                          className="apple-pressable rounded-full border-0 font-semibold"
                           style={{
-                            minHeight: '2rem',
+                            height: '2rem',
                             fontSize: 'var(--text-caption)',
                             background: selected ? 'var(--apple-bg-secondary)' : 'transparent',
                             color: selected ? 'var(--apple-label-primary)' : 'var(--apple-label-secondary)',
+                            boxShadow: selected
+                              ? '0 2px 6px rgba(0, 0, 0, 0.08), 0 0.5px 1px rgba(0, 0, 0, 0.05)'
+                              : 'none',
                           }}
                         >
                           {delta === 0 ? '기준 금리' : delta > 0 ? '+0.5%p' : '\u22120.5%p'}

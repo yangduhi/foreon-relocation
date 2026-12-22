@@ -654,9 +654,9 @@ export function PolicyRadarSheet({
                   triggerHaptic('light');
                   setActiveTab(t.id);
                 }}
-                className="apple-pressable relative z-10 rounded-[0.5rem] border-0 bg-transparent font-semibold"
+                className="apple-pressable relative z-10 rounded-full border-0 bg-transparent font-semibold"
                 style={{
-                  minHeight: 'var(--touch-min)',
+                  height: '2.125rem',
                   fontSize: 'var(--text-caption)',
                   color: selected
                     ? 'var(--apple-label-primary)'
@@ -1627,8 +1627,8 @@ export function PolicyRadarSheet({
               <div
                 role="tablist"
                 aria-label="영향도 필터"
-                className="grid grid-cols-4 gap-1 rounded-[0.625rem] p-[3px]"
-                style={{ background: 'var(--apple-bg-tertiary)' }}
+                className="grid grid-cols-4 gap-0.5 rounded-full p-[3px]"
+                style={{ background: 'var(--apple-fill-tertiary)' }}
               >
                 {(
                   [
@@ -1646,14 +1646,17 @@ export function PolicyRadarSheet({
                       role="tab"
                       aria-selected={active}
                       onClick={() => setImpactFilter(item.id)}
-                      className="apple-pressable rounded-[0.4375rem] border-0 font-semibold"
+                      className="apple-pressable rounded-full border-0 font-semibold"
                       style={{
-                        minHeight: 'var(--touch-min)',
+                        height: '2.125rem',
                         fontSize: 'var(--text-caption)',
                         background: active ? 'var(--apple-bg-secondary)' : 'transparent',
                         color: active
                           ? 'var(--apple-label-primary)'
                           : 'var(--apple-label-secondary)',
+                        boxShadow: active
+                          ? '0 2px 6px rgba(0, 0, 0, 0.08), 0 0.5px 1px rgba(0, 0, 0, 0.05)'
+                          : 'none',
                       }}
                     >
                       {item.label}

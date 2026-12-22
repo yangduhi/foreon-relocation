@@ -214,13 +214,12 @@ export function NumericManwonInput({
               key={step}
               type="button"
               onClick={() => applyDelta(step)}
-              className="apple-pressable rounded-[0.5rem] px-1 text-center font-medium"
+              className="apple-pressable rounded-full border-0 px-1 text-center font-semibold"
               style={{
-                minHeight: 'var(--touch-min)',
+                height: '2.125rem',
                 fontSize: 'var(--text-caption)',
-                background: 'var(--apple-bg-tertiary)',
+                background: 'var(--apple-fill-tertiary)',
                 color: 'var(--apple-label-primary)',
-                border: '1px solid var(--apple-border-control)',
                 fontVariantNumeric: 'tabular-nums',
                 whiteSpace: 'nowrap',
               }}
