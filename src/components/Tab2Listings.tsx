@@ -65,6 +65,7 @@ import {
   sortListings,
 } from '../utils/listingSort';
 import { AskingDistributionChart } from './AskingDistributionChart';
+import { ListingSignalBar } from './ListingSignalBar';
 import { AppleSelectMenu } from './shared/AppleSelectMenu';
 import { NumericManwonInput } from './shared/NumericManwonInput';
 import { SheetDialog } from './shared/SheetDialog';
@@ -946,6 +947,14 @@ export function Tab2Listings({
           )}
         </div>
       </section>
+
+      {/* 1.5. 접이식 호가 변동 · 매매 추정 시그널 바 (기본 1줄, 7/14/30일 전환) */}
+      <ListingSignalBar
+        listings={listings}
+        segment={segment}
+        xiAreaSub={xiAreaSub}
+        onApplyToSimulator={onApplyToSimulator}
+      />
 
       {/* 2. #30 가로 스크롤 필 칩(44px 터치 타겟 + 카운트) + #32 즉시 검색 입력 */}
       <section className="flex w-full min-w-0 flex-col gap-2.5" aria-label="매물 필터 및 검색">
