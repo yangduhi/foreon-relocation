@@ -88,11 +88,12 @@ export function HeaderBar({
         >
           <div className="flex min-w-0 flex-col">
             <h1
-              className="m-0 truncate font-extrabold transition-all duration-200"
+              className="m-0 truncate font-bold transition-all duration-200"
               style={{
-                fontSize: isScrolled ? '1.125rem' : '2rem',
-                letterSpacing: isScrolled ? '-0.025em' : '-0.038em',
-                lineHeight: 1.12,
+                fontFamily: 'var(--font-display)',
+                fontSize: isScrolled ? 'var(--ios-text-headline)' : 'var(--ios-text-large-title)',
+                letterSpacing: isScrolled ? '-0.024em' : '-0.032em',
+                lineHeight: isScrolled ? 1.24 : 1.15,
                 color: 'var(--apple-label-primary)',
               }}
             >

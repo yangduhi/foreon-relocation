@@ -143,7 +143,7 @@ export function SheetDialog({
         }}
       >
         <div
-          className={`apple-sheet-motion flex w-full ${maxWidthClass} flex-col overflow-hidden rounded-t-[1.375rem] sm:rounded-[1.25rem] ${
+          className={`apple-sheet-motion flex w-full ${maxWidthClass} flex-col overflow-hidden rounded-t-[var(--radius-sheet)] sm:rounded-[var(--radius-card)] ${
             closing ? 'is-closing ' : ''
           }${fullHeight ? 'h-[90dvh] sm:h-[84dvh]' : 'max-h-[90dvh] sm:max-h-[86dvh]'}`}
           style={{
