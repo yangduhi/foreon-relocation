@@ -24,7 +24,35 @@ import { computeListingSignals } from './utils/listingSignals';
 
 type TabId = AppTabId;
 
+const TAB_ORDER: readonly TabId[] = ['briefing', 'listings', 'trends', 'simulator', 'execution'];
 const PULL_REFRESH_THRESHOLD_PX = 72;
+const SWIPE_TAB_MIN_PX = 56;
+const SWIPE_TAB_FLICK_PX = 32;
+const SWIPE_TAB_FLICK_VELOCITY = 0.35;
+
+function shouldIgnoreHorizontalSwipe(target: EventTarget | null, boundary: HTMLElement | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (
+    target.closest(
+      'input, textarea, select, [contenteditable="true"], [role="slider"], [data-no-tab-swipe]'
+    )
+  ) {
+    return true;
+  }
+  let el: HTMLElement | null = target;
+  while (el && el !== boundary) {
+    const style = window.getComputedStyle(el);
+    const overflowX = style.overflowX;
+    if (
+      (overflowX === 'auto' || overflowX === 'scroll') &&
+      el.scrollWidth > el.clientWidth + 4
+    ) {
+      return true;
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
 
 // #8 Tab-specific skeleton layouts
 function DashboardSkeleton({ tab }: { tab: TabId }) {
@@ -95,16 +123,25 @@ export default function App() {
   // #18 Ref for Tab 2 search shortcut ('/')
   const listingsSearchRef = useRef<HTMLInputElement | null>(null);
 
-  // #10 Pull-to-refresh touch gesture state
+  // #10 Pull-to-refresh & horizontal swipe tab navigation state
   const pullStartYRef = useRef<number | null>(null);
   const [pullOffset, setPullOffset] = useState(0);
+  const swipeStartRef = useRef<{
+    x: number;
+    y: number;
+    time: number;
+    locked: 'none' | 'horizontal' | 'vertical';
+  } | null>(null);
+  const [swipeDragX, setSwipeDragX] = useState(0);
+  const [tabSlideDir, setTabSlideDir] = useState<'none' | 'left' | 'right'>('none');
 
   const handleSelectTab = useCallback(
-    (nextTab: TabId) => {
+    (nextTab: TabId, slideDir: 'none' | 'left' | 'right' = 'none') => {
       if (nextTab === c.activeTab) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
+      setTabSlideDir(slideDir);
       scrollPositionsRef.current[c.activeTab] = window.scrollY;
       c.setActiveTab(nextTab);
       const targetY = scrollPositionsRef.current[nextTab] ?? 0;
@@ -210,18 +247,70 @@ export default function App() {
     };
   }, [c.bootstrap, c.isDirty]);
 
-  // #10 Pull-to-refresh touch handlers
+  // #10 Pull-to-refresh & horizontal swipe tab handlers
   const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    if (e.touches.length !== 1) {
+      pullStartYRef.current = null;
+      swipeStartRef.current = null;
+      return;
+    }
+    const touch = e.touches[0];
+    const hasOpenModal =
+      c.policyRadarOpen ||
+      c.settingsOpen ||
+      c.showReauthSheet ||
+      Boolean(document.querySelector('[role="dialog"]'));
+
+    if (!hasOpenModal && !shouldIgnoreHorizontalSwipe(e.target, e.currentTarget)) {
+      swipeStartRef.current = {
+        x: touch.clientX,
+        y: touch.clientY,
+        time: performance.now(),
+        locked: 'none',
+      };
+    } else {
+      swipeStartRef.current = null;
+    }
+
     if (c.isOfflineReadOnly || c.isRefreshing || window.scrollY > 2) {
       pullStartYRef.current = null;
       return;
     }
-    pullStartYRef.current = e.touches[0].clientY;
+    pullStartYRef.current = touch.clientY;
   };
 
   const handleTouchMove = (e: React.TouchEvent<HTMLElement>) => {
+    if (e.touches.length !== 1) return;
+    const touch = e.touches[0];
+
+    const swipe = swipeStartRef.current;
+    if (swipe) {
+      const dx = touch.clientX - swipe.x;
+      const dy = touch.clientY - swipe.y;
+      if (swipe.locked === 'none' && Math.hypot(dx, dy) >= 10) {
+        if (Math.abs(dx) > Math.abs(dy) * 1.35) {
+          swipe.locked = 'horizontal';
+          pullStartYRef.current = null;
+          setPullOffset(0);
+        } else {
+          swipe.locked = 'vertical';
+        }
+      }
+      if (swipe.locked === 'horizontal') {
+        const idx = TAB_ORDER.indexOf(c.activeTab);
+        const canGoNext = dx < 0 && idx < TAB_ORDER.length - 1;
+        const canGoPrev = dx > 0 && idx > 0;
+        const damped =
+          canGoNext || canGoPrev
+            ? Math.max(-72, Math.min(72, dx * 0.36))
+            : Math.max(-24, Math.min(24, dx * 0.14));
+        setSwipeDragX(damped);
+        return;
+      }
+    }
+
     if (pullStartYRef.current === null) return;
-    const delta = e.touches[0].clientY - pullStartYRef.current;
+    const delta = touch.clientY - pullStartYRef.current;
     if (delta > 0 && window.scrollY <= 2) {
       setPullOffset(Math.min(104, delta * 0.55));
     } else {
@@ -229,7 +318,36 @@ export default function App() {
     }
   };
 
-  const handleTouchEnd = () => {
+  const handleTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    const swipe = swipeStartRef.current;
+    swipeStartRef.current = null;
+    setSwipeDragX(0);
+
+    if (swipe && swipe.locked === 'horizontal') {
+      const endTouch = e.changedTouches[0];
+      if (endTouch) {
+        const dx = endTouch.clientX - swipe.x;
+        const elapsed = Math.max(1, performance.now() - swipe.time);
+        const velocity = Math.abs(dx) / elapsed;
+        const passedThreshold =
+          Math.abs(dx) >= SWIPE_TAB_MIN_PX ||
+          (Math.abs(dx) >= SWIPE_TAB_FLICK_PX && velocity >= SWIPE_TAB_FLICK_VELOCITY);
+        if (passedThreshold) {
+          const idx = TAB_ORDER.indexOf(c.activeTab);
+          if (dx < 0 && idx < TAB_ORDER.length - 1) {
+            triggerHaptic('light');
+            handleSelectTab(TAB_ORDER[idx + 1], 'left');
+          } else if (dx > 0 && idx > 0) {
+            triggerHaptic('light');
+            handleSelectTab(TAB_ORDER[idx - 1], 'right');
+          }
+        }
+      }
+      pullStartYRef.current = null;
+      setPullOffset(0);
+      return;
+    }
+
     if (pullStartYRef.current === null) return;
     const shouldRefresh = pullOffset >= PULL_REFRESH_THRESHOLD_PX;
     pullStartYRef.current = null;
@@ -315,7 +433,20 @@ export default function App() {
             {!c.bootstrap || !c.draftProfile || !c.draftLoanConfig ? (
               <DashboardSkeleton tab={c.activeTab} />
             ) : (
-              <div key={c.activeTab} className="apple-tab-panel w-full min-w-0">
+              <div
+                key={c.activeTab}
+                className={`apple-tab-panel w-full min-w-0 ${
+                  tabSlideDir === 'left'
+                    ? 'is-slide-left'
+                    : tabSlideDir === 'right'
+                      ? 'is-slide-right'
+                      : ''
+                }`}
+                style={{
+                  transform: swipeDragX !== 0 ? `translate3d(${swipeDragX}px, 0, 0)` : undefined,
+                  transition: swipeDragX !== 0 ? 'none' : 'transform 220ms var(--ios-spring)',
+                }}
+              >
                 {c.activeTab === 'briefing' ? (
                   <Tab1Briefing
                     assetProfile={c.draftProfile}

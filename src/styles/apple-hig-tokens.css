@@ -1875,3 +1875,36 @@ input[type="date"]:focus-visible {
   }
 }
 
+/* ==========================================================================
+ * iOS 26 Horizontal Swipe Tab Transition
+ * ========================================================================== */
+@keyframes ios-tab-slide-from-right {
+  from {
+    opacity: 0.72;
+    transform: translate3d(20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ios-tab-slide-from-left {
+  from {
+    opacity: 0.72;
+    transform: translate3d(-20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.apple-tab-panel.is-slide-left {
+  animation: ios-tab-slide-from-right 240ms var(--ios-spring) both;
+}
+
+.apple-tab-panel.is-slide-right {
+  animation: ios-tab-slide-from-left 240ms var(--ios-spring) both;
+}
+

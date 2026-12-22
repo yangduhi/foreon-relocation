@@ -503,9 +503,9 @@ export const TabTrends: React.FC<TabTrendsProps> = ({ listings, onApplyToSimulat
                     >
                       {total}
                     </span>
-                    <div className="flex h-16 w-full max-w-[1.625rem] items-end justify-center">
+                    <div className="flex h-16 w-full max-w-[1.375rem] items-end justify-center">
                       <div
-                        className="flex w-full flex-col-reverse overflow-hidden rounded-full"
+                        className="flex w-full flex-col-reverse overflow-hidden rounded-t-[6px] rounded-b-[2px]"
                         style={{ height: `${heightPct}%` }}
                       >
                         {day.drop > 0 && (

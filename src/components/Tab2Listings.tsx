@@ -1018,7 +1018,7 @@ export function Tab2Listings({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="동·층·타입·메모 검색 (단축키 /)"
+              placeholder="동·층·타입·메모 검색"
               aria-label="매물 검색"
               className="apple-ios-search-pill w-full pr-9 pl-9"
               style={{ fontSize: 'var(--text-subhead)' }}
