@@ -49,12 +49,28 @@ export function HeaderBar({
   const [isScrolled, setIsScrolled] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => {
-      setIsScrolled(window.scrollY > 20);
+    let rafId = 0;
+    const syncScroll = () => {
+      rafId = 0;
+      const y = window.scrollY;
+      setIsScrolled((prev) => {
+        // Hysteresis prevents rapid flip-flopping near the threshold on touch inertia
+        if (!prev && y >= 34) return true;
+        if (prev && y <= 18) return false;
+        return prev;
+      });
     };
-    onScroll();
+    const onScroll = () => {
+      if (rafId === 0) {
+        rafId = window.requestAnimationFrame(syncScroll);
+      }
+    };
+    syncScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   const metaLine = isOfflineReadOnly ? (
@@ -74,45 +90,25 @@ export function HeaderBar({
   );
 
   return (
-    <header
-      className={`apple-header-bar sticky top-0 z-30 w-full ${isScrolled ? 'is-scrolled' : ''}`}
-    >
-      <div className="mx-auto flex w-full max-w-[680px] flex-col px-4 lg:max-w-[1040px]">
-        {/* Top Row: Large Title (or compact title when scrolled) + iOS 26 Circular Glass Action Pills */}
-        <div
-          className="flex items-center justify-between gap-2 transition-all duration-200"
-          style={{
-            paddingTop: isScrolled ? '0.5rem' : '0.875rem',
-            paddingBottom: isScrolled ? '0.5rem' : '0.375rem',
-          }}
-        >
-          <div className="flex min-w-0 flex-col">
-            <h1
-              className="m-0 truncate font-bold transition-all duration-200"
-              style={{
-                fontFamily: 'var(--font-display)',
-                fontSize: isScrolled ? 'var(--ios-text-headline)' : 'var(--ios-text-large-title)',
-                letterSpacing: isScrolled ? '-0.024em' : '-0.032em',
-                lineHeight: isScrolled ? 1.24 : 1.15,
-                color: 'var(--apple-label-primary)',
-              }}
-            >
-              {TAB_TITLES[activeTab]}
-            </h1>
-            {!isScrolled && (
-              <span
-                className="mt-1 truncate"
-                style={{
-                  fontSize: '0.75rem',
-                  color: 'var(--apple-label-tertiary)',
-                  fontVariantNumeric: 'tabular-nums',
-                  letterSpacing: '-0.01em',
-                }}
-              >
-                {metaLine}
-              </span>
-            )}
-          </div>
+    <>
+      {/* Fixed-height sticky iOS 26 navigation bar (never resizes -> 0 layout thrash / 0 oscillation) */}
+      <header
+        className={`apple-header-bar sticky top-0 z-30 w-full ${isScrolled ? 'is-scrolled' : ''}`}
+      >
+        <div className="mx-auto flex h-[3.25rem] w-full max-w-[680px] items-center justify-between gap-2 px-4 lg:max-w-[1040px]">
+          <span
+            aria-hidden={!isScrolled}
+            className={`apple-header-compact-title truncate font-bold ${isScrolled ? 'is-visible' : ''}`}
+            style={{
+              fontFamily: 'var(--font-display)',
+              fontSize: 'var(--ios-text-headline)',
+              letterSpacing: '-0.024em',
+              lineHeight: 1.24,
+              color: 'var(--apple-label-primary)',
+            }}
+          >
+            {TAB_TITLES[activeTab]}
+          </span>
 
           <div className="apple-glass-pill-group shrink-0">
             {!isOfflineReadOnly && (
@@ -185,7 +181,38 @@ export function HeaderBar({
             </button>
           </div>
         </div>
+      </header>
+
+      {/* Native iOS 26 Large Title in normal document flow (scrolls smoothly at native compositor fps) */}
+      <div
+        className={`apple-large-title-wrap mx-auto flex w-full max-w-[680px] flex-col px-4 pt-0.5 pb-1.5 lg:max-w-[1040px] ${
+          isScrolled ? 'is-hidden' : ''
+        }`}
+      >
+        <h1
+          className="m-0 truncate font-bold"
+          style={{
+            fontFamily: 'var(--font-display)',
+            fontSize: 'var(--ios-text-large-title)',
+            letterSpacing: '-0.032em',
+            lineHeight: 1.15,
+            color: 'var(--apple-label-primary)',
+          }}
+        >
+          {TAB_TITLES[activeTab]}
+        </h1>
+        <span
+          className="mt-1 truncate"
+          style={{
+            fontSize: '0.75rem',
+            color: 'var(--apple-label-tertiary)',
+            fontVariantNumeric: 'tabular-nums',
+            letterSpacing: '-0.01em',
+          }}
+        >
+          {metaLine}
+        </span>
       </div>
-    </header>
+    </>
   );
 }

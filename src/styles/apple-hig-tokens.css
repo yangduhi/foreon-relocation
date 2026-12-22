@@ -514,9 +514,36 @@ body {
 
 .apple-header-bar.is-scrolled {
   background: var(--apple-chrome-translucent);
-  backdrop-filter: blur(34px) saturate(200%);
-  -webkit-backdrop-filter: blur(34px) saturate(200%);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
   border-bottom-color: var(--apple-separator);
+}
+
+.apple-header-compact-title {
+  opacity: 0;
+  transform: translate3d(0, 5px, 0);
+  pointer-events: none;
+  will-change: opacity, transform;
+  transition:
+    opacity 180ms ease-out,
+    transform 220ms var(--ios-spring);
+}
+
+.apple-header-compact-title.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  pointer-events: auto;
+}
+
+.apple-large-title-wrap {
+  opacity: 1;
+  will-change: opacity;
+  transition: opacity 160ms ease-out;
+}
+
+.apple-large-title-wrap.is-hidden {
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Unified iOS 26 Liquid Glass Toolbar Capsule Group */
