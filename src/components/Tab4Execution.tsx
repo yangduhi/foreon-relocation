@@ -741,8 +741,7 @@ export function Tab4Execution({
                           triggerHaptic(e.target.checked ? 'success' : 'light');
                           void onUpdateChecklistItem(item.id, { completed: e.target.checked });
                         }}
-                        className="h-5 w-5 shrink-0"
-                        style={{ accentColor: 'var(--apple-blue-button)' }}
+                        className="ios-check-circle shrink-0"
                       />
                       <button
                         type="button"

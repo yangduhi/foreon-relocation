@@ -114,7 +114,7 @@ export function HeaderBar({
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="apple-glass-pill-group shrink-0">
             {!isOfflineReadOnly && (
               <button
                 type="button"
@@ -122,16 +122,14 @@ export function HeaderBar({
                 disabled={isRefreshing}
                 aria-label="최신 데이터 새로고침"
                 title="최신 데이터 새로고침"
-                className="apple-pressable apple-glass-icon-btn"
+                className="apple-glass-pill-btn"
               >
-                <span className="apple-glass-icon-circle">
-                  <RefreshCw
-                    size={16}
-                    strokeWidth={1.85}
-                    className={isRefreshing ? 'animate-spin' : ''}
-                    aria-hidden="true"
-                  />
-                </span>
+                <RefreshCw
+                  size={16}
+                  strokeWidth={1.85}
+                  className={isRefreshing ? 'animate-spin' : ''}
+                  aria-hidden="true"
+                />
               </button>
             )}
 
@@ -144,11 +142,9 @@ export function HeaderBar({
                   : '정책 레이더 열기'
               }
               title="정책·세법 레이더"
-              className="apple-pressable apple-glass-icon-btn relative"
+              className="apple-glass-pill-btn relative"
             >
-              <span className="apple-glass-icon-circle">
-                <Bell size={17} strokeWidth={1.85} aria-hidden="true" />
-              </span>
+              <Bell size={17} strokeWidth={1.85} aria-hidden="true" />
               {unreadPolicyCount > 0 && (
                 <span
                   className="numeric absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-bold text-white"
@@ -156,7 +152,7 @@ export function HeaderBar({
                     background: 'var(--apple-red-graphic)',
                     fontSize: '0.625rem',
                     lineHeight: 1,
-                    boxShadow: '0 0 0 1.5px var(--apple-bg-grouped)',
+                    boxShadow: '0 0 0 1.5px var(--apple-bg-secondary)',
                   }}
                 >
                   {unreadPolicyCount > 9 ? '9+' : unreadPolicyCount}
@@ -169,15 +165,13 @@ export function HeaderBar({
               onClick={onToggleTheme}
               aria-label={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
               title={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
-              className="apple-pressable apple-glass-icon-btn"
+              className="apple-glass-pill-btn"
             >
-              <span className="apple-glass-icon-circle">
-                {isDark ? (
-                  <Sun size={17} strokeWidth={1.85} aria-hidden="true" />
-                ) : (
-                  <Moon size={17} strokeWidth={1.85} aria-hidden="true" />
-                )}
-              </span>
+              {isDark ? (
+                <Sun size={17} strokeWidth={1.85} aria-hidden="true" />
+              ) : (
+                <Moon size={17} strokeWidth={1.85} aria-hidden="true" />
+              )}
             </button>
 
             <button
@@ -185,11 +179,9 @@ export function HeaderBar({
               onClick={onOpenSettings}
               aria-label="설정"
               title="설정"
-              className="apple-pressable apple-glass-icon-btn"
+              className="apple-glass-pill-btn"
             >
-              <span className="apple-glass-icon-circle">
-                <Settings size={17} strokeWidth={1.85} aria-hidden="true" />
-              </span>
+              <Settings size={17} strokeWidth={1.85} aria-hidden="true" />
             </button>
           </div>
         </div>

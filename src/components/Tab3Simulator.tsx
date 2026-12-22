@@ -611,53 +611,47 @@ export function Tab3Simulator({
 
   return (
     <div className={`flex w-full min-w-0 flex-col gap-5 ${isDirty ? 'pb-32' : 'pb-6'}`}>
-      {/* 1. Segmented Target (#14 슬라이딩 필) + Snapshot & Policy Buttons */}
+      {/* 1. iOS 26 슬림 세그먼트 컨트롤 + 컴팩트 유틸리티 바 (이중 제목 제거) */}
       <section className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2 px-0.5">
-          <h2
-            className="m-0 font-semibold"
-            style={{ fontSize: 'var(--text-title)', letterSpacing: 'var(--tracking-title)' }}
+          <button
+            type="button"
+            onClick={() => setSnapshotSheetOpen(true)}
+            className="apple-pressable inline-flex items-center gap-1.5 rounded-full border-0 px-3 font-semibold"
+            style={{
+              minHeight: '2rem',
+              height: '2rem',
+              fontSize: 'var(--text-caption)',
+              background: 'var(--apple-bg-secondary)',
+              color: 'var(--apple-label-primary)',
+              boxShadow: 'var(--shadow-card)',
+            }}
           >
-            시뮬레이터
-          </h2>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setSnapshotSheetOpen(true)}
-              className="apple-pressable inline-flex items-center gap-1 rounded-full border-0 px-2.5 font-medium"
-              style={{
-                minHeight: 'var(--touch-min)',
-                fontSize: 'var(--text-caption)',
-                background: 'var(--apple-bg-secondary)',
-                color: 'var(--apple-label-primary)',
-                boxShadow: 'var(--shadow-card)',
-              }}
-            >
-              <Bookmark size={13} aria-hidden="true" />
-              <span>비교 {snapshots.length}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenPolicyRadar}
-              className="apple-pressable inline-flex items-center gap-0.5 border-0 bg-transparent px-2 font-medium"
-              style={{
-                minHeight: 'var(--touch-min)',
-                fontSize: 'var(--text-caption)',
-                color: 'var(--apple-blue-text)',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <span>기준 {ruleConfig.version}</span>
-              <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-          </div>
+            <Bookmark size={12} strokeWidth={2} aria-hidden="true" />
+            <span>비교 {snapshots.length}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenPolicyRadar}
+            className="apple-pressable inline-flex items-center gap-0.5 border-0 bg-transparent px-1 font-medium"
+            style={{
+              minHeight: '2rem',
+              height: '2rem',
+              fontSize: 'var(--text-caption)',
+              color: 'var(--apple-blue-text)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <span>기준 {ruleConfig.version}</span>
+            <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
+          </button>
         </div>
 
         <div role="tablist" aria-label="시뮬레이션 대상" className="apple-segmented grid-cols-3">
           <span
             className="apple-segmented-thumb"
             style={{
-              width: 'calc(33.333% - 0.166rem)',
+              width: 'calc(33.333% - 0.1rem)',
               transform: `translateX(${targetModeIndex * 100}%)`,
             }}
             aria-hidden="true"
@@ -680,9 +674,9 @@ export function Tab3Simulator({
                   triggerHaptic('light');
                   setTargetMode(item.id);
                 }}
-                className="relative z-10 rounded-[0.5rem] border-0 bg-transparent px-2 font-semibold"
+                className="relative z-10 rounded-full border-0 bg-transparent px-2 font-semibold"
                 style={{
-                  minHeight: 'var(--touch-min)',
+                  height: '2.25rem',
                   fontSize: 'var(--text-subhead)',
                   color: active ? 'var(--apple-label-primary)' : 'var(--apple-label-secondary)',
                   whiteSpace: 'nowrap',
@@ -884,29 +878,36 @@ export function Tab3Simulator({
                       aria-label="금리 스트레스 테스트 변동폭"
                       onChange={(e) => setStressRateDelta(Number(e.target.value))}
                       className="w-full"
-                      style={{ accentColor: 'var(--apple-blue-button)', minHeight: 'var(--touch-min)' }}
+                      style={
+                        {
+                          '--slider-pct': `${Math.round(((stressRateDelta + 0.5) / 1.5) * 100)}%`,
+                        } as React.CSSProperties
+                      }
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="flex items-center gap-1.5" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <label className="flex cursor-pointer items-center gap-2" style={{ fontSize: 'var(--text-caption)', color: 'var(--apple-label-secondary)' }}>
                       <input
                         type="checkbox"
                         checked={includeHousingCost}
-                        onChange={(e) => setIncludeHousingCost(e.target.checked)}
-                        style={{ accentColor: 'var(--apple-blue-button)' }}
+                        onChange={(e) => {
+                          triggerHaptic('light');
+                          setIncludeHousingCost(e.target.checked);
+                        }}
                       />
-                      관리비({estimatedMaintenanceManwon}만)+종부세({monthlyHoldingTax}만) 포함
+                      <span>관리비({estimatedMaintenanceManwon}만)+종부세({monthlyHoldingTax}만) 포함</span>
                     </label>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={handleSaveSnapshot}
-                        className="apple-pressable rounded-full border-0 px-2.5 font-semibold"
+                        className="apple-pressable inline-flex items-center justify-center rounded-full border-0 px-3 font-semibold"
                         style={{
                           minHeight: '2rem',
+                          height: '2rem',
                           fontSize: 'var(--text-caption)',
-                          background: 'var(--apple-bg-tertiary)',
+                          background: 'var(--apple-fill-tertiary)',
                           color: 'var(--apple-label-primary)',
                         }}
                       >
@@ -916,15 +917,16 @@ export function Tab3Simulator({
                         type="button"
                         onClick={() => void handleCopySimSummary()}
                         aria-label="시뮬레이션 결과 복사"
-                        className="apple-pressable inline-flex items-center gap-1 rounded-full border-0 px-2.5 font-semibold"
+                        className="apple-pressable inline-flex items-center justify-center gap-1 rounded-full border-0 px-3 font-semibold"
                         style={{
-                          minHeight: 'var(--touch-min)',
+                          minHeight: '2rem',
+                          height: '2rem',
                           fontSize: 'var(--text-caption)',
                           background: 'var(--apple-blue-tint)',
                           color: 'var(--apple-blue-text)',
                         }}
                       >
-                        <Copy size={12} aria-hidden="true" />
+                        <Copy size={12} strokeWidth={2} aria-hidden="true" />
                         복사
                       </button>
                     </div>
@@ -1287,7 +1289,7 @@ export function Tab3Simulator({
                         onChangeProfile({ jointOwnershipRatio: [a, Number((1 - a).toFixed(2))] });
                       }}
                       className="w-full"
-                      style={{ accentColor: 'var(--apple-blue-button)', minHeight: '2rem' }}
+                      style={{ '--slider-pct': `${ratioAPct}%` } as React.CSSProperties}
                     />
                     {cgtDeltaVs5050 !== 0 && (
                       <p
